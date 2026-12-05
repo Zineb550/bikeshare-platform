@@ -252,3 +252,8 @@ Code freeze since 15:15 Morocco time, 2026-12-05: only bug and doc fixes.
   `int_trips__station_ids` after 712 s (other containers busy at the time; the
   error text was not kept). README now advises 2GB only with quick mode.
 - The scheduler image was rebuilt from commit ac558f9 at about 15:30.
+- GitHub: public repo https://github.com/Zineb550/bikeshare-platform, pushed by the
+  user. The first Actions run failed before starting: `run:` for the dbt build step
+  held `": "` inside the `--vars` JSON, invalid YAML. Fixed with a block scalar
+  (0c6594d). Run 47537792559 passed every step (pytest, fixture load, dbt build,
+  dbt docs).
