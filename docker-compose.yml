@@ -1,0 +1,163 @@
+# Whole platform: docker compose up -d --build
+#
+# Storage:
+#   ./data/raw   (bind mount)  raw GBFS, weather and trip files, shared with a collector
+#                              running on the host, so switching between them loses nothing
+#   ./logs       (bind mount)  one log file per service, read by Promtail
+#   warehouse    (volume)      DuckDB warehouse, written only by the scheduler
+#   serving      (volume)      serving.duckdb, written by the scheduler, read by the dashboard
+# Named volumes keep the DuckDB files off the Windows file system (faster, and no
+# OneDrive or antivirus lock on them).
+
+x-python-service: &python-service
+  build: .
+  image: bikeshare-platform:latest
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - ./data/raw:/app/data/raw
+    - ./logs:/app/logs
+
+services:
+  postgres:
+    image: postgres:17.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ops_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ops}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./monitoring/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  collector:
+    <<: *python-service
+    command: ["python", "collector/gbfs_collector.py", "--out", "data/raw/gbfs"]
+    environment:
+      OPS_DB_URL: postgresql://${POSTGRES_USER:-ops}:${POSTGRES_PASSWORD:-ops_password}@postgres:5432/${POSTGRES_DB:-ops}
+      COLLECTOR_METRICS_PORT: "9109"
+      LOG_DIR: logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  scheduler:
+    <<: *python-service
+    command: ["python", "-m", "scheduler.main"]
+    environment:
+      OPS_DB_URL: postgresql://${POSTGRES_USER:-ops}:${POSTGRES_PASSWORD:-ops_password}@postgres:5432/${POSTGRES_DB:-ops}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcs-key.json
+      WAREHOUSE_PATH: /app/data/warehouse/bikeshare.duckdb
+      SERVING_PATH: /app/data/serving/serving.duckdb
+    volumes:
+      - ./data/raw:/app/data/raw
+      - ./logs:/app/logs
+      - warehouse:/app/data/warehouse
+      - serving:/app/data/serving
+      - ${GOOGLE_APPLICATION_CREDENTIALS:?set GOOGLE_APPLICATION_CREDENTIALS in .env}:/run/secrets/gcs-key.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    <<: *python-service
+    command: ["streamlit", "run", "app/streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0",
+              "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment:
+      SERVING_PATH: /app/data/serving/serving.duckdb
+    volumes:
+      - ./logs:/app/logs
+      - serving:/app/data/serving:ro
+    ports:
+      - "8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v3.4.1
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    restart: unless-stopped
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=15s"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    ports:
+      - "8080:8080"
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-ops}:${POSTGRES_PASSWORD:-ops_password}@postgres:5432/${POSTGRES_DB:-ops}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  loki:
+    image: grafana/loki:3.5.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+
+  promtail:
+    image: grafana/promtail:3.5.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/promtail.yml"]
+    volumes:
+      - ./monitoring/promtail/promtail.yml:/etc/promtail/promtail.yml:ro
+      - ./logs:/var/log/platform:ro
+      - promtail_positions:/tmp/positions
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:12.0.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      POSTGRES_DB: ${POSTGRES_DB:-ops}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - postgres
+
+volumes:
+  pgdata:
+  warehouse:
+  serving:
+  prometheus_data:
+  loki_data:
+  promtail_positions:
+  grafana_data:

@@ -1,0 +1,12 @@
+.git
+.venv
+data
+logs
+.env
+gcs-key.json
+*-key.json
+secrets
+dbt/target
+dbt/logs
+**/__pycache__
+.pytest_cache

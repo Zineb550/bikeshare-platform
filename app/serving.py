@@ -7,6 +7,7 @@ not published that mart yet; callers get None and show that state.
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 from pathlib import Path
@@ -15,6 +16,7 @@ import duckdb
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+log = logging.getLogger("dashboard.serving")
 
 
 def serving_path() -> Path:
@@ -35,10 +37,12 @@ def query(sql: str, params: list | None = None) -> pd.DataFrame | None:
             continue
         try:
             return con.execute(sql, params or []).df()
-        except duckdb.CatalogException:
+        except duckdb.CatalogException as exc:
+            log.warning("table not published yet: %s", exc)
             return None
         finally:
             con.close()
+    log.error("could not open %s after retries", path)
     return None
 
 

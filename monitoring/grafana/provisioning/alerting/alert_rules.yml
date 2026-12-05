@@ -1,0 +1,117 @@
+# Alert rules created automatically when Grafana starts. They read the ops schema
+# in Postgres. Firing alerts appear under Alerting > Alert rules; no notification
+# channel is configured (add a contact point to send e-mails or chat messages).
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: platform
+    folder: Platform
+    interval: 1m
+    rules:
+      - uid: gbfs-data-stale
+        title: GBFS data older than 5 minutes
+        condition: C
+        for: 2m
+        noDataState: Alerting       # no fetch recorded at all also means no fresh data
+        execErrState: Error
+        annotations:
+          summary: The newest station_status snapshot is more than 5 minutes old.
+          description: Check the collector container logs and the Collector row of the dashboard.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops-postgres
+            model:
+              refId: A
+              editorMode: code
+              rawQuery: true
+              format: table
+              rawSql: >
+                SELECT (extract(epoch FROM now()) - max(feed_last_updated)) / 60.0 AS minutes
+                FROM ops.collector_fetches
+                WHERE feed = 'station_status' AND status <> 'failed'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: {type: gt, params: [5]}
+
+      - uid: pipeline-job-failed
+        title: Pipeline job failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: At least one scheduler job failed in the last 10 minutes.
+          description: See the Pipeline row (error column) and the scheduler logs.
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops-postgres
+            model:
+              refId: A
+              editorMode: code
+              rawQuery: true
+              format: table
+              rawSql: >
+                SELECT count(*) AS failed_jobs FROM ops.pipeline_runs
+                WHERE status = 'failed' AND started_at > now() - interval '10 minutes'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: data-quality-test-failed
+        title: Data quality test failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: A dbt data test failed in the last 10 minutes.
+          description: See "Failing tests" in the Data quality tests row.
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops-postgres
+            model:
+              refId: A
+              editorMode: code
+              rawQuery: true
+              format: table
+              rawSql: >
+                SELECT count(*) AS failed_tests FROM ops.dbt_test_results
+                WHERE resource_type = 'test' AND status IN ('fail', 'error')
+                  AND recorded_at > now() - interval '10 minutes'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: {type: gt, params: [0]}

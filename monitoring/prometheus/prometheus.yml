@@ -1,0 +1,18 @@
+# Prometheus scrape configuration. Targets are Docker Compose service names.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: collector          # GBFS collector: fetch counts, latency, last success
+    static_configs:
+      - targets: ["collector:9109"]
+  - job_name: cadvisor           # container CPU, memory, restarts
+    static_configs:
+      - targets: ["cadvisor:8080"]
+  - job_name: postgres           # Postgres health through postgres-exporter
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
