@@ -161,6 +161,28 @@ class OpsStore:
             many=True,
         )
 
+    def replace_stale_stations(self, rows: list[tuple]) -> None:
+        """Replace the list of stations whose last_reported is stale (latest snapshot only).
+
+        Delete and insert run in one transaction so Grafana never sees an empty list
+        between the two statements.
+        """
+        conn = self._connection()
+        if conn is None:
+            return
+        try:
+            with conn.transaction(), conn.cursor() as cur:
+                cur.execute("DELETE FROM ops.stale_stations")
+                if rows:
+                    cur.executemany(
+                        "INSERT INTO ops.stale_stations (station_key, station_name, last_reported_at_utc,"
+                        " minutes_since_last_report, recorded_at) VALUES (%s, %s, %s, %s, now())",
+                        rows,
+                    )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("ops write failed: %s", exc)
+            self._conn = None
+
 
 @dataclass
 class RunContext:
