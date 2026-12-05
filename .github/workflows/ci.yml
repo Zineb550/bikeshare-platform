@@ -1,0 +1,53 @@
+# On every push: Python tests (loaders, scheduler, end-to-end on the real fixture
+# extract, dashboard pages) and a dbt build of every model and data test on the
+# same fixtures. Nothing is downloaded at run time except pinned pip packages.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      DUCKDB_MEMORY_LIMIT: 2GB
+      DUCKDB_THREADS: "2"
+      OPS_DB_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Python tests
+        run: python -m pytest
+
+      - name: Load the fixture extract into a warehouse
+        env:
+          DATA_DIR: ci_data
+          RAW_GBFS_DIR: tests/fixtures/gbfs
+          RAW_WEATHER_DIR: tests/fixtures/weather
+          WAREHOUSE_PATH: ci_data/warehouse/ci.duckdb
+        run: |
+          python -m loaders.gbfs_loader
+          python -m loaders.weather_loader --no-fetch
+          python -m loaders.trips_loader --source-dir tests/fixtures/trips
+
+      - name: dbt build (models and data tests)
+        working-directory: dbt
+        env:
+          WAREHOUSE_PATH: ../ci_data/warehouse/ci.duckdb
+        # The fixture snapshots are frozen in time: relax only the GBFS freshness test.
+        run: dbt build --profiles-dir . --vars '{"gbfs_max_staleness_minutes": 100000000}'
+
+      - name: dbt docs
+        working-directory: dbt
+        env:
+          WAREHOUSE_PATH: ../ci_data/warehouse/ci.duckdb
+        run: dbt docs generate --profiles-dir .

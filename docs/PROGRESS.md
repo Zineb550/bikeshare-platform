@@ -47,7 +47,11 @@ Code Integrity log event 3077/3118 ("Smart App Control Block") on
 worked at 14:05. The file has the `ReparsePoint` attribute: OneDrive turned it
 into a Files On-Demand placeholder, after which Smart App Control (enforce mode)
 no longer trusts the unsigned DLL. Tried: `attrib +P -U /S /D .venv\*` (pin
-locally): still blocked.
+locally): still blocked. Then created a fresh venv outside OneDrive
+(`%LOCALAPPDATA%ikeshareenv`, same pinned requirements): **also blocked**. So
+OneDrive is not the cause: Smart App Control now refuses this unsigned pandas
+3.1.2 DLL wherever it is. Not worked around (it is a Windows security control);
+reported to the user.
 
 Impact: only the venv on this laptop (dashboard and pandas-based tests). Docker is
 not affected (Linux containers). duckdb, dbt and the loaders still work in the venv.
