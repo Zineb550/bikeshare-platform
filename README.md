@@ -101,8 +101,15 @@ Why each tool was chosen is in [docs/decisions.md](docs/decisions.md).
 ## Quick start
 
 Requirements: Docker Desktop (Windows 11 with WSL2, macOS) or Docker Engine with
-the Compose plugin (Linux); about 25 GB of free disk for the trip zips and the
-warehouse; 8 GB of RAM minimum.
+the Compose plugin (Linux); 8 GB of RAM minimum; free disk:
+
+| Mode | Trip zips | Warehouse | Images | Total |
+|---|---|---|---|---|
+| Full (10 months, 40 million trips) | 6.6 GB | 12 GB | 3 GB | about 25 GB with margin |
+| Quick (`TRIPS_MONTHS=2`) | 1.3 GB | 2 GB | 3 GB | about 7 GB |
+
+On Windows, use Docker (section 2). The virtual environment (section 3) can be
+blocked by Windows Smart App Control; it works on Linux and macOS.
 
 ### 1. Get the code and provide the configuration
 
@@ -112,7 +119,7 @@ key. The key is never committed and never printed in logs.
 Windows (PowerShell 5.1):
 
 ```powershell
-git clone <repository-url> bikeshare-platform
+git clone https://github.com/Zineb550/bikeshare-platform.git bikeshare-platform
 cd bikeshare-platform
 Copy-Item .env.example .env
 # Put the service account key file in the repository folder as gcs-key.json
@@ -123,7 +130,7 @@ notepad .env
 Linux / macOS:
 
 ```bash
-git clone <repository-url> bikeshare-platform
+git clone https://github.com/Zineb550/bikeshare-platform.git bikeshare-platform
 cd bikeshare-platform
 cp .env.example .env
 # copy the key to ./gcs-key.json, or edit GOOGLE_APPLICATION_CREDENTIALS in .env
@@ -135,7 +142,8 @@ In `.env`, check at least:
 |---|---|
 | `TRIPS_BUCKET` | GCS bucket holding `YYYYMM-citibike-tripdata.zip` files |
 | `GOOGLE_APPLICATION_CREDENTIALS` | path to the service account key file (default `./gcs-key.json`) |
-| `DUCKDB_MEMORY_LIMIT` | DuckDB memory cap, default `4GB`. On an 8 GB laptop Docker Desktop gives WSL2 about 4 GB: set `2GB` |
+| `DUCKDB_MEMORY_LIMIT` | DuckDB memory cap, default `4GB`. On an 8 GB laptop Docker Desktop gives WSL2 about 4 GB: set `2GB` and use quick mode. A full ten-month build at `2GB` failed here on `int_trips__station_ids` after 12 minutes (with other containers busy); at `4GB` it passes |
+| `TRIPS_MONTHS` | empty = all months (full mode). `2` = only the two most recent months (quick mode, see below) |
 
 ### 2. Start the platform with Docker (recommended)
 
@@ -145,18 +153,31 @@ Same command on Windows, Linux and macOS:
 docker compose up -d --build
 ```
 
-The first start downloads the ten monthly trip zips (6.6 GB; the download is
-skipped for zips already in `data/raw/trips/zips`), loads 40 million trip rows and
-runs the full dbt build: count 15 to 30 minutes depending on the connection and
-the machine. Follow it with:
+**First start, full mode.** The scheduler downloads the ten monthly trip zips
+(6.6 GB, about 16 minutes on the connection used here; zips already in
+`data/raw/trips/zips` are not downloaded again), loads 40 million trip rows, then
+runs the full dbt build (233 models and tests, about 10 minutes in Docker on a
+4-core laptop). Count 30 to 40 minutes in total. Later restarts skip months
+already loaded and take about 10 minutes (the full build only).
+
+**Quick mode.** To see the whole platform in a few minutes, set `TRIPS_MONTHS=2`
+in `.env` before the first start. Only the two most recent months are downloaded
+and loaded. Every page and KPI works; "usual" demand, profiles, routes, monthly
+trends and the rain analysis are then based on two months instead of ten.
+Measured here: 5 minutes for loading the two months and the dbt build, plus the download of 1.3 GB (about 3 minutes here), so about 10 minutes from `docker compose up` to the first publish. To switch to full mode later, empty `TRIPS_MONTHS`
+and run `docker compose up -d scheduler` (a plain restart does not reread `.env`): the missing months are loaded.
+
+Follow the start with:
 
 ```
 docker compose logs -f scheduler
 ```
 
-The dashboard shows "not available yet" messages until the first publish
-(`published tables=...` in the scheduler log). After that, live pages update every
-5 minutes.
+**When the dashboard has data.** The live board needs the station table, which
+matches trip station ids with GBFS stations, so it appears with the first publish,
+after the trip load and the first full build (`published tables=...` in the
+scheduler log). Until then every page shows "not available yet". After that, live
+pages update every 5 minutes.
 
 Stop with `docker compose down` (data is kept). `docker compose down -v` also
 deletes the warehouse, Postgres, Prometheus, Loki and Grafana volumes; raw files
@@ -199,10 +220,12 @@ python3.12 -m venv .venv
 .venv/bin/streamlit run app/streamlit_app.py
 ```
 
-Windows note: if the repository is inside a OneDrive folder, or Smart App
-Control is enabled, Windows can block the compiled pandas library in the venv
-(`ImportError: DLL load failed ... application control policy`). Use the Docker
-setup in that case. See [Known limitations](#known-limitations).
+Windows note: the venv may not start on Windows 11 with Smart App Control
+enabled. Windows blocks the compiled pandas library
+(`pandas/_libs/lib.cp312-win_amd64.pyd`, `ImportError: DLL load failed ...
+application control policy`). This was reproduced on the development machine, in
+and outside OneDrive. Use the Docker setup on Windows. The venv works on Linux and
+macOS. See [Known limitations](#known-limitations).
 
 ## Services and credentials
 
@@ -465,9 +488,22 @@ dbt docs serve --profiles-dir . --port 8081
 
 ### Tests and CI
 
+In Docker (any OS, and the way to run them on Windows), from the repository root,
+with the platform built:
+
+PowerShell:
+
+```powershell
+docker compose run --rm --no-deps -v "${PWD}:/src" -w /src scheduler python -m pytest -p no:cacheprovider
 ```
-python -m pytest
+
+Linux / macOS:
+
+```bash
+docker compose run --rm --no-deps -v "$PWD:/src" -w /src scheduler python -m pytest -p no:cacheprovider
 ```
+
+In a venv (Linux, macOS): `python -m pytest`.
 
 The tests cover:
 - loader parsing and month detection;

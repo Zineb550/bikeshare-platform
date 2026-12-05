@@ -12,7 +12,7 @@ logs:
 	docker compose logs -f scheduler
 
 test:
-	python -m pytest
+	docker compose run --rm --no-deps -v "$(CURDIR):/src" -w /src scheduler python -m pytest -p no:cacheprovider
 
 dbt-build:
 	docker compose exec scheduler sh -c "cd dbt && dbt build --profiles-dir ."

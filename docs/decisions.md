@@ -8,7 +8,7 @@ what was given up.
 | Choice | Why | Trade-off |
 |---|---|---|
 | DuckDB as the warehouse | 40 million trip rows fit in one local file and scan in seconds. No server is needed, and it reads CSV and gzipped JSON directly | Only one writer at a time. Handled by making the scheduler the only writer and publishing a separate serving file |
-| dbt (dbt-duckdb) for transformations | Layered SQL models with documentation, lineage and data tests in one place, so every KPI is reviewable SQL | A full build takes about 4 minutes, so the 5-minute job builds only the live models and their descendants |
+| dbt (dbt-duckdb) for transformations | Layered SQL models with documentation, lineage and data tests in one place, so every KPI is reviewable SQL | A full build takes 5 to 10 minutes, so the 5-minute job builds only the live models and their descendants |
 | Separate `serving.duckdb` | The dashboard must not block the writer, and DuckDB cannot open a file read-only while another process writes it. The scheduler copies the marts to a temporary file and renames it over the old one | Data shown is as of the last publish (at most about 5 minutes old) |
 | Python `schedule` library in one process | Jobs run one after another, which guarantees a single writer without any locking. A failing job is caught and recorded | No parallel jobs. A long full build delays the next live cycle |
 | Streamlit | Six pages in plain Python, default theme, auto-refresh with `st.fragment(run_every=30)` | Limited layout control |
