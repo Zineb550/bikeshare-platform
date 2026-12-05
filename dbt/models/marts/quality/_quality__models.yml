@@ -11,7 +11,15 @@ models:
         description: Source name.
         data_tests: [unique, not_null]
       - name: latest_data_at_utc
-        description: Newest data time, UTC.
+        description: >
+          Newest data time, UTC. Tested: the GBFS station_status snapshot must be younger
+          than var gbfs_max_staleness_minutes, otherwise the build fails (and the Grafana
+          alert on failed tests fires).
+        data_tests:
+          - recent_timestamp:
+              arguments:
+                max_minutes: "{{ var('gbfs_max_staleness_minutes') }}"
+                where: "source = 'gbfs_station_status'"
       - name: latest_data_at_ny
         description: Newest data time, New York time.
       - name: age_minutes

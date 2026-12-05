@@ -5,10 +5,10 @@ never collide. Every job is recorded in Postgres `ops.pipeline_runs`; a job
 that fails is logged and recorded, and the scheduler carries on with the
 next one.
 
-Startup:      GBFS load, pricing fetch, weather load, trips load, full dbt build, publish
+Startup:      pricing fetch, weather load, trips load, GBFS load, full dbt build, publish
 Every 5 min:  GBFS load, dbt build of live models and their descendants, publish
 Every hour:   weather load, dbt build of weather models and their descendants, publish
-Daily:        pricing fetch, trips load (only new or changed months), full dbt build, publish
+Daily:        pricing fetch, trips load (only new or changed months), GBFS load, full dbt build, publish
 
 Usage: python -m scheduler.main [--once]
 """
@@ -91,16 +91,18 @@ class Scheduler:
 
     def daily_cycle(self) -> None:
         self.run_job("pricing_fetch", lambda: pricing_fetcher.run(self.settings))
-        self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.run_job("trips_load", lambda: trips_loader.run(self.settings))
+        self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.build_and_publish("dbt_build_full", FULL_SELECTION)
 
     def startup(self) -> None:
         log.info("startup sequence")
         self.run_job("pricing_fetch", lambda: pricing_fetcher.run(self.settings))
-        self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.run_job("weather_load", lambda: weather_loader.run(self.settings))
         self.run_job("trips_load", lambda: trips_loader.run(self.settings))
+        # GBFS last, just before the build: the trips load can take minutes and the
+        # freshness test compares the newest snapshot with the time of the build.
+        self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.build_and_publish("dbt_build_full", FULL_SELECTION)
 
     def serve_forever(self) -> None:

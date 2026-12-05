@@ -68,11 +68,7 @@ models:
         data_tests: [not_null]
       - name: snapshot_at_utc
         description: Feed last_updated converted to a UTC timestamp; identifies the snapshot.
-        data_tests:
-          - not_null
-          - recent_timestamp:
-              arguments:
-                max_minutes: "{{ var('gbfs_max_staleness_minutes') }}"
+        data_tests: [not_null]
       - name: snapshot_at_ny
         description: Same instant in New York local time.
         data_tests: [not_null]
