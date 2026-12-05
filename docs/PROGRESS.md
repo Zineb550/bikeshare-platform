@@ -1,7 +1,7 @@
 # Progress log
 
 Working notes for whoever continues this build (person or new session). Last
-updated 2026-12-05, about 14:50 UTC (09:50 New York). The README and docs/ are
+updated 2026-12-05, about 15:35 Morocco time (see section 10). The README and docs/ are
 written; this file keeps the working notes and history behind them.
 
 ## 1. Context in one paragraph
@@ -52,7 +52,7 @@ worked at 14:05. The file has the `ReparsePoint` attribute: OneDrive turned it
 into a Files On-Demand placeholder, after which Smart App Control (enforce mode)
 no longer trusts the unsigned DLL. Tried: `attrib +P -U /S /D .venv\*` (pin
 locally): still blocked. Then created a fresh venv outside OneDrive
-(`%LOCALAPPDATA%ikeshareenv`, same pinned requirements): **also blocked**. So
+(`%LOCALAPPDATA%bikeshareenv`, same pinned requirements): **also blocked**. So
 OneDrive is not the cause: Smart App Control now refuses this unsigned pandas
 3.1.2 DLL wherever it is. Not worked around (it is a Windows security control);
 reported to the user.
@@ -60,15 +60,11 @@ reported to the user.
 Impact: only the venv on this laptop (dashboard and pandas-based tests). Docker is
 not affected (Linux containers). duckdb, dbt and the loaders still work in the venv.
 
-Options (decision for the user):
-1. Recreate the venv outside OneDrive, e.g. `%LOCALAPPDATA%\bikeshare\.venv`
-   (simplest; README can say "create the venv outside a OneDrive folder").
-2. Move the whole repo outside OneDrive (also avoids OneDrive syncing 8 GB of
-   `data/` and locking files; the host collector writes to `data/raw/gbfs` so it
-   would have to keep writing there or be switched to Docker first).
-3. Turn Smart App Control off (Windows Security > App & browser control). Not
-   reversible without reinstalling Windows: not recommended.
-4. Use Docker only for the dashboard and tests on this laptop.
+Decision (user, 2026-12-05 ~15:00 Morocco time): use Docker; Smart App Control is
+left untouched. The README points Windows users to Docker first, says the venv may be
+blocked by Smart App Control (pandas DLL) and works on Linux/macOS, and gives the
+Docker test command (`docker compose run --rm --no-deps -v "${PWD}:/src" -w /src
+scheduler python -m pytest -p no:cacheprovider`, 36 passed; `make test` runs it too).
 
 ## 4. Facts verified on the real data
 
@@ -221,8 +217,14 @@ Normal. Live status as of 09:39 New York: 2,317 active stations, 169 empty, 132 
 
 ## 8. Next steps
 
-1. Resolve the venv blocker (section 3) with the user; rerun the full `pytest`
-   (the pandas-based tests pass only in Docker or on a machine without Smart App Control).
+Code freeze since 15:15 Morocco time, 2026-12-05: only bug and doc fixes.
+
+1. GitHub: `gh` is not installed on this laptop. The user creates the public repo
+   Zineb550/bikeshare-platform and pushes `main` (commands in the last report).
+   Then watch the Actions run (public API:
+   `https://api.github.com/repos/Zineb550/bikeshare-platform/actions/runs`) and fix
+   it until green. The CI steps were rehearsed in Docker on the fixtures:
+   pytest 36 passed, dbt build PASS=233, docs generated.
 2. After each change to dbt or the app: `docker compose up -d --build scheduler dashboard`
    and watch `docker compose logs scheduler` for `published tables=`.
 3. Keep README, docs/kpis.md and docs/data_dictionary.md in step with the dbt yml.
@@ -237,3 +239,16 @@ Normal. Live status as of 09:39 New York: 2,317 active stations, 169 empty, 132 
 - Weather is one point (Midtown); the archive grid cell is centred west of Manhattan.
 - Alerts have no notification channel (visible in Grafana only).
 - Grafana logs an error about a missing `provisioning/plugins` folder at start; harmless.
+
+## 10. Update 2026-12-05, about 15:35 Morocco time
+
+- Quick mode added (`TRIPS_MONTHS=N` in `.env`, newest N months; commit 384170e,
+  test `test_quick_mode_loads_only_newest_months`). Measured with 2 months:
+  loads + dbt build 5 minutes (no download), warehouse 1.9 GB.
+- The live board needs `dim_station`, which depends on the trip station match, so
+  on a fresh install it appears only with the first publish (after the trip load
+  and the full build). Documented in the README; not changed (code freeze).
+- A full 10-month build at `DUCKDB_MEMORY_LIMIT=2GB` failed on
+  `int_trips__station_ids` after 712 s (other containers busy at the time; the
+  error text was not kept). README now advises 2GB only with quick mode.
+- The scheduler image was rebuilt from commit ac558f9 at about 15:30.
