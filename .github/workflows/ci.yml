@@ -44,7 +44,8 @@ jobs:
         env:
           WAREHOUSE_PATH: ../ci_data/warehouse/ci.duckdb
         # The fixture snapshots are frozen in time: relax only the GBFS freshness test.
-        run: dbt build --profiles-dir . --vars '{"gbfs_max_staleness_minutes": 100000000}'
+        run: |
+          dbt build --profiles-dir . --vars '{"gbfs_max_staleness_minutes": 100000000}'
 
       - name: dbt docs
         working-directory: dbt
