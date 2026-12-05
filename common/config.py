@@ -39,6 +39,7 @@ class Settings:
     duckdb_memory_limit: str
     duckdb_threads: int
     trips_bucket: str
+    trips_months: int
     gcs_credentials_path: Path | None
     ops_db_url: str
     weather_latitude: float
@@ -61,6 +62,8 @@ def load_settings() -> Settings:
         duckdb_memory_limit=os.environ.get("DUCKDB_MEMORY_LIMIT", "4GB"),
         duckdb_threads=int(os.environ.get("DUCKDB_THREADS", "4")),
         trips_bucket=os.environ.get("TRIPS_BUCKET", "").strip(),
+        # Quick mode: load only the N most recent months. 0 or empty loads every month.
+        trips_months=int(os.environ.get("TRIPS_MONTHS", "").strip() or "0"),
         gcs_credentials_path=_path("GOOGLE_APPLICATION_CREDENTIALS", credentials) if credentials else None,
         ops_db_url=os.environ.get("OPS_DB_URL", "").strip(),
         # Midtown Manhattan (Herald Square): central to the station network.

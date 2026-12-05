@@ -37,6 +37,7 @@ def make_settings(tmp_path: Path):
         duckdb_memory_limit="1GB",
         duckdb_threads=2,
         trips_bucket="",
+        trips_months=0,
         gcs_credentials_path=None,
         ops_db_url="",
     )

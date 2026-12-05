@@ -27,3 +27,6 @@ dbt/.user.yml
 
 # CI scratch warehouse
 ci_data/
+
+# Local assistant notes
+CLAUDE.md

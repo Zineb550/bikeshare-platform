@@ -270,6 +270,10 @@ def run(
         origin = f"bucket {settings.trips_bucket}"
     if months:
         remotes = [r for r in remotes if r.month in months]
+    elif settings.trips_months > 0:
+        # Quick mode for a first look: the newest months only. Months already in
+        # the warehouse are kept; this only limits what gets downloaded and loaded.
+        remotes = remotes[-settings.trips_months :]
     log.info("found %d monthly zips in %s", len(remotes), origin)
 
     total_rows = 0

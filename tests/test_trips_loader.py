@@ -1,4 +1,5 @@
 """Trips loader: month detection, streaming extraction, idempotent monthly loads."""
+import dataclasses
 import zipfile
 
 import duckdb
@@ -57,6 +58,11 @@ def test_load_is_idempotent_per_month(settings, trip_zips):
     month = sorted(counts)[0]
     trips_loader.run(settings, months=[month], force=True, source_dir=trip_zips)
     assert _row_counts(settings) == counts
+
+
+def test_quick_mode_loads_only_newest_months(settings, trip_zips):
+    trips_loader.run(dataclasses.replace(settings, trips_months=1), source_dir=trip_zips)
+    assert list(_row_counts(settings)) == ["2026-05"]
 
 
 def test_raw_columns_stay_text(settings, trip_zips):
