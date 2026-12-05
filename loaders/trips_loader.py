@@ -17,12 +17,13 @@ generation, so the daily job only does work when the bucket changes.
 All columns stay VARCHAR in the raw layer; typing and cleaning happen in
 dbt staging, where rejected rows are counted per reason.
 
-Usage: python -m loaders.trips_loader [--month 2026-03] [--force]
+Usage: python -m loaders.trips_loader [--month 2026-03] [--force] [--source-dir tests/fixtures/trips]
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import shutil
 import zipfile
@@ -53,7 +54,7 @@ TRIP_COLUMNS = [
     "end_lng",
     "member_casual",
 ]
-MONTH_PATTERN = re.compile(r"(?P<year>20\d{2})(?P<month>0[1-9]|1[0-2])-citibike-tripdata[^/]*\.zip$")
+MONTH_PATTERN = re.compile(r"(?:^|/)(?P<year>20\d{2})(?P<month>0[1-9]|1[0-2])-citibike-tripdata[^/]*\.zip$")
 COPY_CHUNK_BYTES = 8 * 1024 * 1024
 
 
@@ -234,25 +235,43 @@ def load_month(
     return rows, rejected
 
 
-def run(settings: Settings, months: list[str] | None = None, force: bool = False) -> int:
-    """Load every month that is new or changed in the bucket. Return rows loaded."""
-    if not settings.trips_bucket:
-        raise RuntimeError("TRIPS_BUCKET is not set in .env")
-    if settings.gcs_credentials_path is None or not settings.gcs_credentials_path.exists():
-        raise RuntimeError(
-            f"GCS key file not found at {settings.gcs_credentials_path}; set GOOGLE_APPLICATION_CREDENTIALS in .env"
-        )
-    # google-auth reads the variable itself; make sure it sees the resolved absolute path.
-    import os
+def list_local_zips(source_dir: Path) -> list[RemoteZip]:
+    """Monthly trip zips already on disk, described like bucket objects.
 
-    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(settings.gcs_credentials_path)
+    The file size and modification time stand in for the GCS object
+    generation, so a replaced file is reloaded and an unchanged one skipped.
+    """
+    zips = []
+    for path in sorted(source_dir.glob("*.zip")):
+        month = parse_month(path.name)
+        if month is not None:
+            stat = path.stat()
+            zips.append(RemoteZip(month, path.name, stat.st_size, stat.st_mtime_ns))
+    return zips
 
-    remotes = list_remote_zips(settings.trips_bucket)
+
+def run(
+    settings: Settings,
+    months: list[str] | None = None,
+    force: bool = False,
+    source_dir: Path | None = None,
+) -> int:
+    """Load every month that is new or changed. Return rows loaded.
+
+    By default the zips come from the GCS bucket. With `source_dir`, zips
+    already on disk are loaded instead (used by CI on the committed fixture
+    extract, or to reload without network access).
+    """
+    if source_dir is not None:
+        remotes = list_local_zips(source_dir)
+        origin = str(source_dir)
+    else:
+        remotes = _remote_zips_from_gcs(settings)
+        origin = f"bucket {settings.trips_bucket}"
     if months:
         remotes = [r for r in remotes if r.month in months]
-    log.info("found %d monthly zips in bucket=%s", len(remotes), settings.trips_bucket)
+    log.info("found %d monthly zips in %s", len(remotes), origin)
 
-    zip_dir = settings.raw_trips_dir / "zips"
     total_rows = 0
     con = connect_warehouse(settings)
     try:
@@ -261,7 +280,10 @@ def run(settings: Settings, months: list[str] | None = None, force: bool = False
             if not force and already_loaded(con, remote):
                 log.info("month already loaded, skipping month=%s", remote.month)
                 continue
-            zip_path = download_zip(settings.trips_bucket, remote, zip_dir)
+            if source_dir is not None:
+                zip_path = source_dir / remote.name
+            else:
+                zip_path = download_zip(settings.trips_bucket, remote, settings.raw_trips_dir / "zips")
             csv_dir = settings.raw_trips_dir / "extracted" / remote.month
             csv_paths = extract_csv_parts(zip_path, csv_dir)
             rows, rejected = load_month(con, remote, csv_paths)
@@ -275,14 +297,28 @@ def run(settings: Settings, months: list[str] | None = None, force: bool = False
     return total_rows
 
 
+def _remote_zips_from_gcs(settings: Settings) -> list[RemoteZip]:
+    """Check the GCS settings, then list the bucket; errors name what is missing."""
+    if not settings.trips_bucket:
+        raise RuntimeError("TRIPS_BUCKET is not set in .env")
+    if settings.gcs_credentials_path is None or not settings.gcs_credentials_path.is_file():
+        raise RuntimeError(
+            f"GCS key file not found at {settings.gcs_credentials_path}; set GOOGLE_APPLICATION_CREDENTIALS in .env"
+        )
+    # google-auth reads the variable itself; make sure it sees the resolved absolute path.
+    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(settings.gcs_credentials_path)
+    return list_remote_zips(settings.trips_bucket)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--month", action="append", help="YYYY-MM; repeat to load several months (default: all)")
     parser.add_argument("--force", action="store_true", help="reload even if the object did not change")
+    parser.add_argument("--source-dir", type=Path, help="load zips from this folder instead of the GCS bucket")
     args = parser.parse_args()
     settings = load_settings()
     setup_logging("trips_loader", settings.log_dir)
-    run(settings, args.month, args.force)
+    run(settings, args.month, args.force, args.source_dir)
 
 
 if __name__ == "__main__":
