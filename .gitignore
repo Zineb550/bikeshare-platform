@@ -1,0 +1,26 @@
+# Secrets: never commit credentials
+.env
+*.json.key
+gcs-key.json
+secrets/
+*-key.json
+service-account*.json
+
+# Local data, warehouse files and logs
+data/
+logs/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
