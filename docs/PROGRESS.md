@@ -52,7 +52,7 @@ worked at 14:05. The file has the `ReparsePoint` attribute: OneDrive turned it
 into a Files On-Demand placeholder, after which Smart App Control (enforce mode)
 no longer trusts the unsigned DLL. Tried: `attrib +P -U /S /D .venv\*` (pin
 locally): still blocked. Then created a fresh venv outside OneDrive
-(`%LOCALAPPDATA%bikeshareenv`, same pinned requirements): **also blocked**. So
+(`%LOCALAPPDATA%\bikeshare\venv`, same pinned requirements): **also blocked**. So
 OneDrive is not the cause: Smart App Control now refuses this unsigned pandas
 3.1.2 DLL wherever it is. Not worked around (it is a Windows security control);
 reported to the user.
