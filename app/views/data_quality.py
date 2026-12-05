@@ -1,8 +1,8 @@
 """Data quality: freshness, collection gaps, station matching, rejected trip rows, stale stations."""
-import pandas as pd
-import streamlit as st
 
+import pandas as pd
 import serving
+import streamlit as st
 import ui
 
 st.title("Data quality")
@@ -15,8 +15,14 @@ def freshness() -> None:
     if df is None or df.empty:
         ui.not_loaded("Freshness")
         return
-    ui.as_of(df["checked_at_utc"].dt.tz_localize("UTC").dt.tz_convert("America/New_York").iloc[0].tz_localize(None),
-             "Checked at (last dbt build)")
+    ui.as_of(
+        df["checked_at_utc"]
+        .dt.tz_localize("UTC")
+        .dt.tz_convert("America/New_York")
+        .iloc[0]
+        .tz_localize(None),
+        "Checked at (last dbt build)",
+    )
     st.dataframe(
         pd.DataFrame(
             {
@@ -35,7 +41,9 @@ def freshness() -> None:
     st.subheader("Collection gaps")
     gaps = serving.table("mart_quality__collection_gaps", order_by="gap_start_utc DESC")
     params = ui.parameters()
-    st.caption(f"Interruptions longer than {params.get('collection_gap_minutes', 3)} minutes between station_status snapshots.")
+    st.caption(
+        f"Interruptions longer than {params.get('collection_gap_minutes', 3)} minutes between station_status snapshots."
+    )
     if gaps is None:
         ui.not_loaded("Collection gaps")
     elif gaps.empty:
@@ -54,8 +62,12 @@ def freshness() -> None:
         )
 
     st.subheader("Stations not reporting")
-    stale = serving.table("mart_quality__stale_stations", order_by="minutes_since_last_report DESC NULLS FIRST")
-    st.caption(f"Stations whose last report is older than {params.get('stale_last_reported_minutes', 60)} minutes at the latest snapshot.")
+    stale = serving.table(
+        "mart_quality__stale_stations", order_by="minutes_since_last_report DESC NULLS FIRST"
+    )
+    st.caption(
+        f"Stations whose last report is older than {params.get('stale_last_reported_minutes', 60)} minutes at the latest snapshot."
+    )
     if stale is None:
         ui.not_loaded("Stale stations")
     else:

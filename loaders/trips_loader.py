@@ -19,6 +19,7 @@ dbt staging, where rejected rows are counted per reason.
 
 Usage: python -m loaders.trips_loader [--month 2026-03] [--force] [--source-dir tests/fixtures/trips]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -109,7 +110,9 @@ def download_zip(bucket_name: str, remote: RemoteZip, zip_dir: Path) -> Path:
     blob.chunk_size = 32 * 1024 * 1024  # streamed to disk in 32 MB pieces
     blob.download_to_filename(str(partial))
     if partial.stat().st_size != remote.size:
-        raise IOError(f"incomplete download for {remote.name}: {partial.stat().st_size} of {remote.size} bytes")
+        raise IOError(
+            f"incomplete download for {remote.name}: {partial.stat().st_size} of {remote.size} bytes"
+        )
     partial.replace(target)
     return target
 
@@ -176,9 +179,7 @@ def already_loaded(con: duckdb.DuckDBPyConnection, remote: RemoteZip) -> bool:
     return row is not None and row[0] == remote.generation and row[1] == remote.size
 
 
-def load_month(
-    con: duckdb.DuckDBPyConnection, remote: RemoteZip, csv_paths: list[Path]
-) -> tuple[int, int]:
+def load_month(con: duckdb.DuckDBPyConnection, remote: RemoteZip, csv_paths: list[Path]) -> tuple[int, int]:
     """Replace one month in raw.trips; return (rows loaded, rows the CSV parser rejected).
 
     Every CSV part must carry the expected columns and the same header order
@@ -219,8 +220,12 @@ def load_month(
             """,
             [remote.month],
         )
-        rows = con.execute("SELECT count(*) FROM raw.trips WHERE source_month = ?", [remote.month]).fetchone()[0]
-        rejected = con.execute("SELECT count(DISTINCT (scan_id, file_id, line)) FROM reject_errors").fetchone()[0]
+        rows = con.execute(
+            "SELECT count(*) FROM raw.trips WHERE source_month = ?", [remote.month]
+        ).fetchone()[0]
+        rejected = con.execute(
+            "SELECT count(DISTINCT (scan_id, file_id, line)) FROM reject_errors"
+        ).fetchone()[0]
         con.execute(
             """
             INSERT OR REPLACE INTO raw.trip_loads
@@ -294,7 +299,11 @@ def run(
             shutil.rmtree(csv_dir)  # the zip stays as the raw archive
             total_rows += rows
             log.info(
-                "loaded month=%s rows=%d parse_rejected=%d csv_files=%d", remote.month, rows, rejected, len(csv_paths)
+                "loaded month=%s rows=%d parse_rejected=%d csv_files=%d",
+                remote.month,
+                rows,
+                rejected,
+                len(csv_paths),
             )
     finally:
         con.close()
@@ -316,9 +325,13 @@ def _remote_zips_from_gcs(settings: Settings) -> list[RemoteZip]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--month", action="append", help="YYYY-MM; repeat to load several months (default: all)")
+    parser.add_argument(
+        "--month", action="append", help="YYYY-MM; repeat to load several months (default: all)"
+    )
     parser.add_argument("--force", action="store_true", help="reload even if the object did not change")
-    parser.add_argument("--source-dir", type=Path, help="load zips from this folder instead of the GCS bucket")
+    parser.add_argument(
+        "--source-dir", type=Path, help="load zips from this folder instead of the GCS bucket"
+    )
     args = parser.parse_args()
     settings = load_settings()
     setup_logging("trips_loader", settings.log_dir)

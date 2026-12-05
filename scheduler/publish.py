@@ -14,6 +14,7 @@ than any dashboard query holds the file.
 The two large fact tables (fct_station_status, fct_trips) are not published:
 the dashboard only reads aggregated marts.
 """
+
 from __future__ import annotations
 
 import logging
@@ -100,5 +101,7 @@ def export_ops_metrics(settings: Settings, ops: OpsStore) -> None:
         ).fetchall()
     finally:
         con.close()
-    ops.record_freshness([(source, latest.replace(tzinfo=timezone.utc) if latest else None) for source, latest in freshness])
+    ops.record_freshness(
+        [(source, latest.replace(tzinfo=timezone.utc) if latest else None) for source, latest in freshness]
+    )
     ops.replace_stale_stations(stale)

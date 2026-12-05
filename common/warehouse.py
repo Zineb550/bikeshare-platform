@@ -5,6 +5,7 @@ the loaders it calls, in the same process, one after the other) opens the
 warehouse for writing. Each loader opens a connection, does its work and
 closes it before dbt runs, so dbt can take the file next.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

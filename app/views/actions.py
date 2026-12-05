@@ -1,14 +1,16 @@
 """Actions: rebalancing to-do list, lost trips today, revenue at risk, chronic stations."""
+
 import pandas as pd
 import plotly.graph_objects as go
 import pydeck as pdk
-import streamlit as st
-
 import serving
+import streamlit as st
 import ui
 
 st.title("Actions")
-st.caption("Refreshes every 30 seconds. Estimates combine the live feed with the January to October 2026 trip history.")
+st.caption(
+    "Refreshes every 30 seconds. Estimates combine the live feed with the January to October 2026 trip history."
+)
 
 
 def rebalancing(params: dict) -> None:
@@ -90,7 +92,11 @@ def lost_trips() -> None:
     c2.metric("Blocked returns (estimate)", ui.fmt_int(t["blocked_returns"]))
     c3.metric("Revenue at risk (estimate)", ui.fmt_usd(t["revenue_at_risk_usd"]))
     c4.metric("Stations affected", ui.fmt_int(t["stations_affected"]))
-    feed_note = "from the GBFS pricing feed" if t["ebike_price_from_feed"] else "from a configured default (feed unavailable)"
+    feed_note = (
+        "from the GBFS pricing feed"
+        if t["ebike_price_from_feed"]
+        else "from a configured default (feed unavailable)"
+    )
     st.caption(
         f"Revenue at risk = lost rentals x average fare of ${t['average_fare_usd']:.2f}. E-bike fare "
         f"${t['ebike_fare_usd']:.2f} = ${t['ebike_unlock_usd']:.2f} unlock + ${t['ebike_per_minute_usd']:.2f}/min x "
@@ -102,13 +108,27 @@ def lost_trips() -> None:
     left, right = st.columns([3, 2])
     if hourly is not None and not hourly.empty:
         fig = go.Figure()
-        fig.add_bar(x=hourly["hour_start_ny"], y=hourly["lost_rentals"], name="Lost rentals",
-                    marker_color="rgb(244,114,48)")
-        fig.add_bar(x=hourly["hour_start_ny"], y=hourly["blocked_returns"], name="Blocked returns",
-                    marker_color="rgb(37,125,224)")
-        fig.update_layout(barmode="group", height=340, margin=dict(t=30, b=10), yaxis_title="Trips (estimate)",
-                          xaxis_title="Hour (New York)", legend=dict(orientation="h", y=1.1),
-                          title="Network, per hour today")
+        fig.add_bar(
+            x=hourly["hour_start_ny"],
+            y=hourly["lost_rentals"],
+            name="Lost rentals",
+            marker_color="rgb(244,114,48)",
+        )
+        fig.add_bar(
+            x=hourly["hour_start_ny"],
+            y=hourly["blocked_returns"],
+            name="Blocked returns",
+            marker_color="rgb(37,125,224)",
+        )
+        fig.update_layout(
+            barmode="group",
+            height=340,
+            margin=dict(t=30, b=10),
+            yaxis_title="Trips (estimate)",
+            xaxis_title="Hour (New York)",
+            legend=dict(orientation="h", y=1.1),
+            title="Network, per hour today",
+        )
         left.plotly_chart(fig, width="stretch")
     if stations is not None:
         right.markdown("**Stations with the most lost trips today**")

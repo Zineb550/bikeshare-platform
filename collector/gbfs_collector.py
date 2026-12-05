@@ -22,6 +22,7 @@ Without those packages it runs on the Python standard library alone.
 
 Usage:  python gbfs_collector.py [--out data/raw/gbfs]
 """
+
 import argparse
 import gzip
 import json
@@ -72,11 +73,17 @@ class Metrics:
             return
         self.fetches = prom.Counter("collector_fetches_total", "Feed fetches by outcome", ["feed", "status"])
         self.latency = prom.Histogram(
-            "collector_fetch_latency_seconds", "HTTP fetch latency", ["feed"],
+            "collector_fetch_latency_seconds",
+            "HTTP fetch latency",
+            ["feed"],
             buckets=(0.1, 0.25, 0.5, 1, 2, 5, 10, 20),
         )
-        self.last_success = prom.Gauge("collector_last_success_timestamp", "Unix time of last good fetch", ["feed"])
-        self.feed_last_updated = prom.Gauge("collector_feed_last_updated", "Feed last_updated (unix)", ["feed"])
+        self.last_success = prom.Gauge(
+            "collector_last_success_timestamp", "Unix time of last good fetch", ["feed"]
+        )
+        self.feed_last_updated = prom.Gauge(
+            "collector_feed_last_updated", "Feed last_updated (unix)", ["feed"]
+        )
         self.stations = prom.Gauge("collector_feed_stations", "Elements in the last saved payload", ["feed"])
         prom.start_http_server(port)
         log.info("metrics served on port %d", port)
@@ -197,7 +204,9 @@ def main():
                 metrics.observe(feed, "failed")
                 if ops is not None:
                     latency_ms = (time.monotonic() - started) * 1000
-                    ops.record_fetch(feed, fetched_at, "failed", latency_ms, None, None, None, None, str(e)[:500])
+                    ops.record_fetch(
+                        feed, fetched_at, "failed", latency_ms, None, None, None, None, str(e)[:500]
+                    )
                 if failures % 5 == 0:
                     urls = discover_feeds()  # feed URLs may have moved
         time.sleep(max(1, min(next_due.values()) - time.time()))

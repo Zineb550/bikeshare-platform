@@ -1,4 +1,5 @@
 """Scheduler logic: a failing job never stops the loop, dbt results are read, the swap retries."""
+
 import json
 from dataclasses import replace
 
@@ -29,12 +30,18 @@ def test_ops_store_without_database_is_a_no_op():
 def test_run_results_are_split_into_models_and_tests(settings, tmp_path):
     settings = replace(settings, dbt_project_dir=tmp_path)
     (tmp_path / "target").mkdir()
-    (tmp_path / "target" / "run_results.json").write_text(json.dumps({"results": [
-        {"unique_id": "model.bikeshare.a", "status": "success", "execution_time": 1.0},
-        {"unique_id": "model.bikeshare.b", "status": "error", "execution_time": 1.0},
-        {"unique_id": "test.bikeshare.t1", "status": "fail", "failures": 3},
-        {"unique_id": "test.bikeshare.t2", "status": "pass", "failures": 0},
-    ]}))
+    (tmp_path / "target" / "run_results.json").write_text(
+        json.dumps(
+            {
+                "results": [
+                    {"unique_id": "model.bikeshare.a", "status": "success", "execution_time": 1.0},
+                    {"unique_id": "model.bikeshare.b", "status": "error", "execution_time": 1.0},
+                    {"unique_id": "test.bikeshare.t1", "status": "fail", "failures": 3},
+                    {"unique_id": "test.bikeshare.t2", "status": "pass", "failures": 0},
+                ]
+            }
+        )
+    )
     result = DbtResult(command=["build"], return_code=1, nodes=_read_run_results(settings))
     assert result.failed_models == ["model.bikeshare.b"]
     assert result.failed_tests == ["test.bikeshare.t1"]

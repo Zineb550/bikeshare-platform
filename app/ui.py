@@ -6,12 +6,12 @@ colour next to every other) plus a neutral gray for "out of service / not
 classified". Colour never carries meaning alone: every map has a legend and a
 table with the same data.
 """
+
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
-
 import serving
+import streamlit as st
 
 BLUE = [37, 125, 224]
 ORANGE = [244, 114, 48]

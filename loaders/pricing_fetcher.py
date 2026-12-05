@@ -9,6 +9,7 @@ file with the same content, which staging deduplicates.
 
 Usage: python -m loaders.pricing_fetcher
 """
+
 from __future__ import annotations
 
 import json

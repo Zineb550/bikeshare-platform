@@ -1,9 +1,9 @@
 """Rain alert: does a pre-rain rush exist, and which stations to free before the next rain."""
+
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
-
 import serving
+import streamlit as st
 import ui
 
 st.title("Pre-rain rush alert")
@@ -50,8 +50,13 @@ else:
     if events is not None and not events.empty:
         fig = go.Figure(go.Histogram(x=events["network_uplift"], nbinsx=30, marker_color="rgb(37,125,224)"))
         fig.add_vline(x=1, line_dash="dash", line_color="rgb(102,102,102)")
-        fig.update_layout(height=280, margin=dict(t=40, b=10), title="Uplift per rain onset (1 = usual)",
-                          xaxis_title="Arrivals before rain / usual arrivals", yaxis_title="Rain onsets")
+        fig.update_layout(
+            height=280,
+            margin=dict(t=40, b=10),
+            title="Uplift per rain onset (1 = usual)",
+            xaxis_title="Arrivals before rain / usual arrivals",
+            yaxis_title="Rain onsets",
+        )
         st.plotly_chart(fig, width="stretch")
     stations = serving.query(
         "SELECT station_name, onsets_observed, actual_arrivals, expected_arrivals, uplift"
@@ -71,23 +76,45 @@ def live_alert() -> None:
         return
     ui.as_of(outlook["as_of_ny"].iloc[0], "Data as of (latest GBFS snapshot)")
     colors = ["rgb(244,114,48)" if c == "rainy" else "rgb(37,125,224)" for c in outlook["weather_class"]]
-    fig = go.Figure(go.Bar(x=outlook["hour_start_ny"], y=outlook["precipitation_mm"], marker_color=colors,
-                           name="Precipitation"))
+    fig = go.Figure(
+        go.Bar(
+            x=outlook["hour_start_ny"],
+            y=outlook["precipitation_mm"],
+            marker_color=colors,
+            name="Precipitation",
+        )
+    )
     rainy_threshold = float(params.get("rainy_hour_min_precip_mm", 0.5))
-    fig.add_hline(y=rainy_threshold, line_dash="dash", line_color="rgb(102,102,102)",
-                  annotation_text="rainy hour threshold")
-    fig.update_layout(height=260, margin=dict(t=40, b=10), yaxis_title="mm per hour", xaxis_title="Hour (New York)",
-                      title="Precipitation forecast (Open-Meteo)", yaxis_rangemode="tozero")
+    fig.add_hline(
+        y=rainy_threshold,
+        line_dash="dash",
+        line_color="rgb(102,102,102)",
+        annotation_text="rainy hour threshold",
+    )
+    fig.update_layout(
+        height=260,
+        margin=dict(t=40, b=10),
+        yaxis_title="mm per hour",
+        xaxis_title="Hour (New York)",
+        title="Precipitation forecast (Open-Meteo)",
+        yaxis_rangemode="tozero",
+    )
     st.plotly_chart(fig, width="stretch")
     ui.legend({"rainy hour": ui.ORANGE, "dry or light": ui.BLUE})
 
-    onsets = outlook[outlook["is_rain_onset"] & (outlook["hour_start_ny"] > outlook["as_of_ny"].dt.floor("h"))]
+    onsets = outlook[
+        outlook["is_rain_onset"] & (outlook["hour_start_ny"] > outlook["as_of_ny"].dt.floor("h"))
+    ]
     if onsets.empty:
-        st.write(f"No rain onset forecast in the next {params.get('rain_alert_horizon_hours', 12)} hours. No alert.")
+        st.write(
+            f"No rain onset forecast in the next {params.get('rain_alert_horizon_hours', 12)} hours. No alert."
+        )
         return
     onset = onsets["hour_start_ny"].iloc[0]
     alert = serving.table("mart_rain__alert_stations", order_by="docks_to_free DESC")
-    st.warning(f"Rain forecast to start at {onset:%H:%M} New York time. Expected rush: {onset - pd.Timedelta(hours=1):%H:%M} to {onset:%H:%M}.")
+    st.warning(
+        f"Rain forecast to start at {onset:%H:%M} New York time. Expected rush: {onset - pd.Timedelta(hours=1):%H:%M} to {onset:%H:%M}."
+    )
     if alert is None or alert.empty:
         st.write(
             f"No station is both at least {ui.fmt_pct(float(params.get('rain_alert_min_fill_ratio', 0.8)), 0)} full "
