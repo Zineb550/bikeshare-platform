@@ -5,10 +5,10 @@ never collide. Every job is recorded in Postgres `ops.pipeline_runs`; a job
 that fails is logged and recorded, and the scheduler carries on with the
 next one.
 
-Startup:      pricing fetch, weather load, trips load, GBFS load, full dbt build, publish
+Startup:      pricing fetch, weather load, trips load, GBFS load, full dbt build, publish, dbt docs
 Every 5 min:  GBFS load, dbt build of live models and their descendants, publish
 Every hour:   weather load, dbt build of weather models and their descendants, publish
-Daily:        pricing fetch, trips load (only new or changed months), GBFS load, full dbt build, publish
+Daily:        pricing fetch, trips load (only new or changed months), GBFS load, full dbt build, publish, dbt docs
 
 Usage: python -m scheduler.main [--once]
 """
@@ -80,6 +80,21 @@ class Scheduler:
             except Exception as exc:  # noqa: BLE001
                 log.warning("could not export ops metrics: %s", exc)
 
+    def generate_docs(self) -> None:
+        """Refresh the dbt documentation site (dbt/target) after a full build.
+
+        Generating the catalog reads the warehouse, so it runs here, in the only
+        process allowed to open it; `dbt docs serve` then only serves files.
+        """
+
+        def generate() -> int:
+            result = run_dbt(self.settings, ["docs", "generate"])
+            if result.return_code != 0:
+                raise RuntimeError(f"dbt docs generate failed (return code {result.return_code})")
+            return 0
+
+        self.run_job("dbt_docs", generate)
+
     # --- jobs -------------------------------------------------------------
     def live_cycle(self) -> None:
         self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
@@ -94,6 +109,7 @@ class Scheduler:
         self.run_job("trips_load", lambda: trips_loader.run(self.settings))
         self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.build_and_publish("dbt_build_full", FULL_SELECTION)
+        self.generate_docs()
 
     def startup(self) -> None:
         log.info("startup sequence")
@@ -104,6 +120,7 @@ class Scheduler:
         # freshness test compares the newest snapshot with the time of the build.
         self.run_job("gbfs_load", lambda: gbfs_loader.run(self.settings))
         self.build_and_publish("dbt_build_full", FULL_SELECTION)
+        self.generate_docs()
 
     def serve_forever(self) -> None:
         schedule.every(5).minutes.do(self.live_cycle)

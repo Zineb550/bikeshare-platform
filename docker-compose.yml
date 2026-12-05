@@ -62,6 +62,8 @@ services:
       - warehouse:/app/data/warehouse
       - serving:/app/data/serving
       - ${GOOGLE_APPLICATION_CREDENTIALS:?set GOOGLE_APPLICATION_CREDENTIALS in .env}:/run/secrets/gcs-key.json:ro
+    ports:
+      - "8081:8081"   # dbt docs, once started with `docker compose exec scheduler ...` (see README)
     depends_on:
       postgres:
         condition: service_healthy
