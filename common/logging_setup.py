@@ -5,6 +5,7 @@ Every service logs to stdout (for `docker compose logs`) and to
 `level=` and `service=` so Loki can filter on them without parsing the
 message.
 """
+
 from __future__ import annotations
 
 import logging
@@ -26,10 +27,7 @@ class KeyValueFormatter(logging.Formatter):
             message = f"{message} | {self.formatException(record.exc_info)}"
         message = message.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " | ")
         ts = self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z")
-        return (
-            f'ts={ts} level={record.levelname} service={self.service} '
-            f'logger={record.name} msg="{message}"'
-        )
+        return f'ts={ts} level={record.levelname} service={self.service} logger={record.name} msg="{message}"'
 
 
 def setup_logging(service: str, log_dir: Path, level: int = logging.INFO) -> logging.Logger:

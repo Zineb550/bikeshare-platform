@@ -12,6 +12,7 @@ Daily:        pricing fetch, trips load (only new or changed months), GBFS load,
 
 Usage: python -m scheduler.main [--once]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -68,7 +69,9 @@ class Scheduler:
                 if result.return_code == 2 or not result.nodes:
                     raise RuntimeError(f"dbt could not run (return code {result.return_code})")
                 if result.failed_models or result.failed_tests:
-                    raise RuntimeError(f"dbt failures: models={result.failed_models} tests={result.failed_tests}")
+                    raise RuntimeError(
+                        f"dbt failures: models={result.failed_models} tests={result.failed_tests}"
+                    )
         except Exception:  # noqa: BLE001 - recorded by track_run
             pass
         if result is None or result.return_code == 2 or not result.nodes or result.failed_models:

@@ -7,6 +7,7 @@ reported separately because the scheduler publishes the marts when every
 model built, even if a data test failed (the failure is recorded and alerted
 on, and the dashboard shows the as-of time, so nothing is hidden).
 """
+
 from __future__ import annotations
 
 import json
@@ -29,11 +30,17 @@ class DbtResult:
 
     @property
     def failed_models(self) -> list[str]:
-        return [n["unique_id"] for n in self.nodes if n["resource_type"] == "model" and n["status"] == "error"]
+        return [
+            n["unique_id"] for n in self.nodes if n["resource_type"] == "model" and n["status"] == "error"
+        ]
 
     @property
     def failed_tests(self) -> list[str]:
-        return [n["unique_id"] for n in self.nodes if n["resource_type"] == "test" and n["status"] in ("fail", "error")]
+        return [
+            n["unique_id"]
+            for n in self.nodes
+            if n["resource_type"] == "test" and n["status"] in ("fail", "error")
+        ]
 
     @property
     def models_built(self) -> int:

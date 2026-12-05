@@ -16,6 +16,7 @@ hour and source, and prefers archive over forecast when both cover an hour.
 
 Usage: python -m loaders.weather_loader [--no-fetch]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -138,9 +139,9 @@ def load_file(con: duckdb.DuckDBPyConnection, root: Path, path: Path) -> int:
     source = source_file.split("/", 1)[0]
     stamp = path.name.rsplit("_", 1)[1].removesuffix(".json.gz")
     fetched_at = datetime.strptime(stamp, "%Y%m%dT%H%M%SZ")
-    hourly_type = "STRUCT(" + ", ".join(
-        ["time VARCHAR[]"] + [f"{n} {t}[]" for n, t in HOURLY_VARIABLES.items()]
-    ) + ")"
+    hourly_type = (
+        "STRUCT(" + ", ".join(["time VARCHAR[]"] + [f"{n} {t}[]" for n, t in HOURLY_VARIABLES.items()]) + ")"
+    )
     unnests = ", ".join(f"unnest(hourly.{n}) AS {n}" for n in HOURLY_VARIABLES)
     con.execute("BEGIN TRANSACTION")
     try:
