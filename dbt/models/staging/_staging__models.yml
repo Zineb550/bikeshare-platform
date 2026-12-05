@@ -1,0 +1,225 @@
+version: 2
+
+models:
+  - name: stg_gbfs__regions
+    description: "One row = one GBFS region (latest name seen). Used to tell New York stations from Jersey City and Hoboken."
+    columns:
+      - name: region_id
+        description: GBFS region identifier.
+        data_tests: [unique, not_null]
+      - name: region_name
+        description: Region name as published (e.g. NYC District, JC District, Hoboken District).
+      - name: feed_updated_at_utc
+        description: last_updated of the system_regions file the name comes from, UTC.
+
+  - name: stg_gbfs__station_information
+    description: >
+      One row = one station in one station_information snapshot (deduplicated on
+      station_id + feed last_updated). Keeps the history of names, positions and
+      capacities. `is_nyc` is the single place where the New York scope is decided:
+      region name in var nyc_region_names, or, when region_id is missing or unknown,
+      a short_name not starting with a var non_nyc_short_name_prefixes prefix.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_id, info_updated_at_utc]}
+    columns:
+      - name: station_id
+        description: GBFS station identifier.
+        data_tests: [not_null]
+      - name: short_name
+        description: Public station number (e.g. 6560.01). Trip files use it as start/end_station_id.
+      - name: station_name
+        description: Station name (street corner).
+      - name: latitude
+        description: WGS84 latitude.
+      - name: longitude
+        description: WGS84 longitude.
+      - name: capacity
+        description: Number of docks. 0 for some virtual or temporary stations.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: region_id
+        description: GBFS region; missing for a few stations.
+      - name: region_name
+        description: Region name from stg_gbfs__regions.
+      - name: station_type
+        description: Station type as published (classic).
+      - name: info_updated_at_utc
+        description: last_updated of the station_information snapshot, UTC.
+        data_tests: [not_null]
+      - name: is_nyc
+        description: True if the station is in New York City (see model description).
+        data_tests: [not_null]
+
+  - name: stg_gbfs__station_status
+    description: >
+      One row = one New York station in one station_status snapshot, i.e. one
+      station_id + feed last_updated pair (duplicates from overlapping collectors
+      removed). Incremental on loaded_at. Stations known to be outside New York are
+      excluded. station_state is: inactive (not installed, or neither renting nor
+      returning, or no rentable bike and no free dock), empty (renting and no bike
+      available), full (returning and no dock available), otherwise ok.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_id, snapshot_at_utc]}
+    columns:
+      - name: station_id
+        description: GBFS station identifier.
+        data_tests: [not_null]
+      - name: snapshot_at_utc
+        description: Feed last_updated converted to a UTC timestamp; identifies the snapshot.
+        data_tests:
+          - not_null
+          - recent_timestamp:
+              arguments:
+                max_minutes: "{{ var('gbfs_max_staleness_minutes') }}"
+      - name: snapshot_at_ny
+        description: Same instant in New York local time.
+        data_tests: [not_null]
+      - name: last_reported_at_utc
+        description: When the station last reported, UTC. Null when the feed gives a placeholder value before 2020.
+      - name: num_bikes_available
+        description: Rentable bikes (classic + electric).
+        data_tests:
+          - not_null
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_ebikes_available
+        description: Rentable electric bikes.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_classic_bikes_available
+        description: num_bikes_available minus num_ebikes_available.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_bikes_disabled
+        description: Docked bikes that cannot be rented.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_docks_available
+        description: Free working docks.
+        data_tests:
+          - not_null
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_docks_disabled
+        description: Docks out of order.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: is_installed
+        description: Station physically installed.
+      - name: is_renting
+        description: Station allows rentals.
+      - name: is_returning
+        description: Station accepts returns.
+      - name: station_state
+        description: inactive, empty, full or ok (see model description).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inactive, empty, full, ok]
+      - name: fetched_at_utc
+        description: When the collector fetched the file, UTC.
+      - name: source_file
+        description: Raw file the row comes from.
+      - name: loaded_at
+        description: When the row reached the raw layer; drives the incremental load.
+
+  - name: stg_gbfs__pricing_plans
+    description: >
+      One row = one GBFS pricing plan (latest version). The per-minute price is parsed
+      from the plan description because GBFS 1.1 has no numeric field for it.
+    columns:
+      - name: plan_id
+        description: Plan identifier (e.g. EBIKE_SINGLE_RIDE).
+        data_tests: [unique, not_null]
+      - name: plan_name
+        description: Plan name as published.
+      - name: currency
+        description: ISO currency code.
+      - name: unlock_price
+        description: Price field of the plan (the unlock fee), in currency units.
+      - name: per_minute_price
+        description: Per-minute price parsed from the description; null if absent.
+      - name: description
+        description: Plan description as published.
+      - name: feed_updated_at_utc
+        description: last_updated of the pricing file, UTC.
+
+  - name: stg_trips__trips
+    description: >
+      One row = one line of the monthly trip CSV files, typed. Nothing is filtered:
+      int_trips__validated decides which rows are valid. started_at_ny / ended_at_ny
+      are New York local time, as published.
+    columns:
+      - name: ride_id
+        description: Trip identifier from Citi Bike.
+      - name: rideable_type
+        description: classic_bike or electric_bike (lower-cased).
+      - name: member_casual
+        description: member (annual subscriber) or casual (single ride / day pass).
+      - name: started_at_ny
+        description: Trip start, New York local time. Null if the text could not be parsed.
+      - name: ended_at_ny
+        description: Trip end, New York local time. Null if the text could not be parsed.
+      - name: start_station_id
+        description: Start station number; equals GBFS short_name.
+      - name: start_station_name
+        description: Start station name at the time of the trip.
+      - name: end_station_id
+        description: End station number; equals GBFS short_name. Missing for some e-bike trips ended outside a station.
+      - name: end_station_name
+        description: End station name at the time of the trip.
+      - name: start_latitude
+        description: Start latitude (station position for classic bikes, GPS for e-bikes).
+      - name: start_longitude
+        description: Start longitude.
+      - name: end_latitude
+        description: End latitude.
+      - name: end_longitude
+        description: End longitude.
+      - name: source_month
+        description: Month of the zip the row was loaded from (YYYY-MM).
+        data_tests: [not_null]
+      - name: source_file
+        description: CSV part the row was read from.
+      - name: loaded_at
+        description: When the month was loaded.
+      - name: duration_seconds
+        description: ended_at_ny minus started_at_ny, in seconds.
+      - name: ride_id_occurrence
+        description: 1 for the first row of a ride_id (earliest month file), 2 and more for duplicates.
+
+  - name: stg_weather__hourly
+    description: >
+      One row = one New York local hour of weather. Archive values win over forecast
+      values; within a source the latest fetch wins; archive hours that had not ended
+      when the archive was fetched are discarded (they are model output).
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York local time (same clock as trip times).
+        data_tests: [unique, not_null]
+      - name: temperature_c
+        description: Air temperature at 2 m, degrees Celsius.
+      - name: precipitation_mm
+        description: Total precipitation (rain + showers + snow water equivalent) in the hour, mm.
+        data_tests:
+          - not_null
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: rain_mm
+        description: Liquid rain in the hour, mm.
+      - name: snowfall_cm
+        description: Snowfall in the hour, cm.
+      - name: wind_speed_kmh
+        description: Wind speed at 10 m, km/h.
+      - name: weather_code
+        description: WMO weather code.
+      - name: weather_source
+        description: archive or forecast.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [archive, forecast]
+      - name: is_forecast
+        description: True when the value is a forecast for an hour that had not started at fetch time.
+      - name: fetched_at_utc
+        description: When the response holding the value was fetched, UTC.

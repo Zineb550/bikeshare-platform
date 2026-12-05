@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: mart_meta__kpi_parameters
+    description: "One row = one dbt var used as a KPI threshold or assumption, with its current value."
+    columns:
+      - name: parameter
+        description: dbt var name.
+        data_tests: [unique, not_null]
+      - name: value
+        description: Current value, as text.
+      - name: description
+        description: What the parameter controls.

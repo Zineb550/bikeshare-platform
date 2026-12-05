@@ -1,0 +1,303 @@
+version: 2
+
+models:
+  - name: int_gbfs__station_latest
+    description: "One row = one GBFS station ever seen in station_information (any region), with its latest attributes."
+    columns:
+      - name: station_id
+        description: GBFS station identifier.
+        data_tests: [unique, not_null]
+      - name: short_name
+        description: Public station number, the id used in trip files.
+      - name: station_name
+        description: Latest station name.
+      - name: latitude
+        description: Latest latitude.
+      - name: longitude
+        description: Latest longitude.
+      - name: capacity
+        description: Latest number of docks.
+      - name: region_id
+        description: GBFS region id.
+      - name: region_name
+        description: GBFS region name.
+      - name: station_type
+        description: Station type as published.
+      - name: info_updated_at_utc
+        description: last_updated of the snapshot the attributes come from, UTC.
+      - name: is_nyc
+        description: True if the station is in New York City.
+
+  - name: int_trips__station_ids
+    description: >
+      One row = one station number used in the trip history (start or end), with the
+      most frequent name, the median position (classic-bike trips preferred, as their
+      coordinates are the dock position) and how often it appears.
+    columns:
+      - name: trip_station_id
+        description: Station number from the trip files.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Most frequent station name for this number.
+      - name: latitude
+        description: Median latitude of trip ends at this number.
+      - name: longitude
+        description: Median longitude of trip ends at this number.
+      - name: trip_ends
+        description: Number of trip starts plus trip ends at this number (first copy of each ride).
+      - name: first_trip_date
+        description: First New York date with a trip at this number.
+      - name: last_trip_date
+        description: Last New York date with a trip at this number.
+
+  - name: int_trips__station_match
+    description: >
+      One row = one trip station number and the GBFS station it is linked to.
+      Methods, in order: short_name (trip number = GBFS short_name), name (same
+      normalised name, nearest if several), nearest_coordinates (closest GBFS
+      station within var station_match_max_distance_m), unmatched.
+      station_key is the GBFS station_id when matched, else 'trip:<number>'.
+    columns:
+      - name: trip_station_id
+        description: Station number from the trip files.
+        data_tests: [unique, not_null]
+      - name: trip_station_name
+        description: Most frequent trip name for the number.
+      - name: trip_latitude
+        description: Median trip latitude for the number.
+      - name: trip_longitude
+        description: Median trip longitude for the number.
+      - name: trip_ends
+        description: Trip starts plus ends at the number.
+      - name: first_trip_date
+        description: First trip date at the number.
+      - name: last_trip_date
+        description: Last trip date at the number.
+      - name: gbfs_station_id
+        description: Linked GBFS station; null when unmatched.
+      - name: match_method
+        description: short_name, name, nearest_coordinates or unmatched.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [short_name, name, nearest_coordinates, unmatched]
+      - name: match_distance_m
+        description: Distance between the trip median position and the GBFS position, metres.
+      - name: is_outside_nyc
+        description: True if the number belongs to Jersey City or Hoboken (by the matched station or the number prefix).
+        data_tests: [not_null]
+      - name: station_key
+        description: Key into dim_station.
+        data_tests: [not_null]
+
+  - name: int_trips__validated
+    description: >
+      One row = one trip CSV line, with reject_reason (null when the trip is valid)
+      and the station_key of both ends. Reasons, first match wins: bad_timestamp,
+      outside_history, invalid_value, duplicate, no_station, outside_nyc, impossible_duration
+      (see the model SQL for the exact rules).
+    columns:
+      - name: ride_id
+        description: Trip identifier.
+      - name: rideable_type
+        description: classic_bike or electric_bike.
+      - name: member_casual
+        description: member or casual.
+      - name: started_at_ny
+        description: Trip start, New York local time.
+      - name: ended_at_ny
+        description: Trip end, New York local time.
+      - name: duration_seconds
+        description: Trip duration in seconds.
+      - name: start_station_id
+        description: Start station number.
+      - name: end_station_id
+        description: End station number.
+      - name: start_station_key
+        description: dim_station key of the start station.
+      - name: end_station_key
+        description: dim_station key of the end station.
+      - name: source_month
+        description: Month file the row comes from.
+      - name: reject_reason
+        description: Why the row is not used, null if valid.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [bad_timestamp, outside_history, invalid_value, duplicate, no_station, outside_nyc, impossible_duration]
+
+  - name: int_trips__station_lookup
+    description: >
+      One row = one New York station_key found in the trip history, with a name and
+      position taken from the trips. Lets batch marts avoid depending on live models.
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Name of the trip number with the most trips for this key.
+      - name: latitude
+        description: Median trip latitude.
+      - name: longitude
+        description: Median trip longitude.
+
+  - name: int_trips__station_hourly
+    description: "One row = one station and one New York local hour with at least one departure or arrival."
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_key, hour_start_ny]}
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [not_null]
+      - name: hour_start_ny
+        description: Start of the hour, New York local time.
+        data_tests: [not_null]
+      - name: departures
+        description: Valid trips starting at the station in the hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: arrivals
+        description: Valid trips ending at the station in the hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+
+  - name: int_trips__history_calendar
+    description: "One row = one New York local hour between the first and the last day of the trip history."
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York local time.
+        data_tests: [unique, not_null]
+      - name: date_ny
+        description: New York date.
+      - name: iso_weekday
+        description: ISO weekday, 1 = Monday ... 7 = Sunday.
+      - name: hour_of_day
+        description: Hour of day, 0-23.
+      - name: is_weekend
+        description: Saturday or Sunday.
+
+  - name: int_trips__network_hourly
+    description: "One row = one New York local hour of the history with the number of valid trips started in the whole network (zero included)."
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York local time.
+        data_tests: [unique, not_null]
+      - name: date_ny
+        description: New York date.
+      - name: iso_weekday
+        description: ISO weekday.
+      - name: hour_of_day
+        description: Hour of day.
+      - name: is_weekend
+        description: Saturday or Sunday.
+      - name: departures
+        description: Trips started in the hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+
+  - name: int_demand__station_weekday_hour
+    description: >
+      One row = one station, ISO weekday and hour of day (all 168 combinations per
+      station). avg_departures = total departures / days of that weekday since the
+      station's first trip; same for arrivals; avg_net_flow = avg_arrivals - avg_departures.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_key, iso_weekday, hour_of_day]}
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [not_null]
+      - name: iso_weekday
+        description: ISO weekday, 1 = Monday.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 1, max_value: 7}}
+      - name: hour_of_day
+        description: Hour of day, 0-23.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 23}}
+      - name: days_observed
+        description: Number of dates of that weekday between the station's first trip and the end of the history.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 1}}
+      - name: total_departures
+        description: Departures summed over those dates and hour.
+      - name: total_arrivals
+        description: Arrivals summed over those dates and hour.
+      - name: avg_departures
+        description: Average departures in that weekday and hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: avg_arrivals
+        description: Average arrivals in that weekday and hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: avg_net_flow
+        description: avg_arrivals - avg_departures.
+
+  - name: int_weather__hourly_classes
+    description: >
+      One row = one New York local hour of weather, classified rainy
+      (precipitation >= var rainy_hour_min_precip_mm), dry (<= var dry_hour_max_precip_mm)
+      or light, with rain onset (rainy hour after a dry hour) and pre-onset (the dry
+      hour before an onset) flags.
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York local time.
+        data_tests: [unique, not_null]
+      - name: temperature_c
+        description: Temperature, degrees Celsius.
+      - name: precipitation_mm
+        description: Precipitation in the hour, mm.
+      - name: rain_mm
+        description: Rain in the hour, mm.
+      - name: snowfall_cm
+        description: Snowfall in the hour, cm.
+      - name: wind_speed_kmh
+        description: Wind speed, km/h.
+      - name: weather_code
+        description: WMO weather code.
+      - name: weather_source
+        description: archive or forecast.
+      - name: is_forecast
+        description: Value is a forecast for a future hour.
+      - name: fetched_at_utc
+        description: Fetch time of the value, UTC.
+      - name: weather_class
+        description: rainy, dry or light.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [rainy, dry, light]
+      - name: is_rain_onset
+        description: Rainy hour directly after a dry hour.
+      - name: is_pre_onset
+        description: Dry hour directly before a rainy hour.
+
+  - name: int_pricing__average_fare
+    description: >
+      One row = the average price of one rental used to value lost rentals:
+      e-bike share x (unlock + per-minute x median e-bike minutes) + (1 - e-bike share)
+      x classic fare. E-bike prices from the GBFS pricing feed; the classic fare is the
+      var classic_single_ride_fare_usd because the feed does not publish it.
+    columns:
+      - name: ebike_unlock_usd
+        description: Unlock price of the EBIKE_SINGLE_RIDE plan (GBFS).
+      - name: ebike_per_minute_usd
+        description: Per-minute price (GBFS description, or var fallback).
+      - name: per_minute_from_feed
+        description: True if the per-minute price was read from the feed.
+      - name: ebike_trip_share
+        description: Share of historical trips made on e-bikes.
+      - name: median_ebike_minutes
+        description: Median e-bike trip duration in the history, minutes.
+      - name: classic_fare_usd
+        description: Classic single-ride fare (assumption, var).
+      - name: ebike_fare_usd
+        description: Price of a median e-bike trip.
+      - name: average_fare_usd
+        description: Weighted average price of one rental.
+      - name: ebike_price_from_feed
+        description: True if the e-bike plan was found in the GBFS pricing feed.

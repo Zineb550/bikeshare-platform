@@ -1,0 +1,15 @@
+# dbt connection profile. Paths come from the environment so the same file
+# works on Windows, Linux, in Docker and in CI. Relative paths are resolved
+# from the directory dbt is run in (the scheduler runs it from dbt/).
+bikeshare:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('WAREHOUSE_PATH', '../data/warehouse/bikeshare.duckdb') }}"
+      threads: 1
+      settings:
+        memory_limit: "{{ env_var('DUCKDB_MEMORY_LIMIT', '4GB') }}"
+        threads: "{{ env_var('DUCKDB_THREADS', '4') }}"
+        TimeZone: "UTC"
+        preserve_insertion_order: false

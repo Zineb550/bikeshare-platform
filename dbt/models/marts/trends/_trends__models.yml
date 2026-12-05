@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: mart_trends__monthly_usage
+    description: >
+      One row = one calendar month of the trip history (month of trip start, New York
+      time). mom_change = trips / previous month trips - 1; ebike_share, member_share
+      and casual_share are shares of the month's trips; durations in minutes.
+    columns:
+      - name: month
+        description: YYYY-MM.
+        data_tests: [unique, not_null]
+      - name: trips
+        description: Valid trips started in the month.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: mom_change
+        description: Month-over-month change in trips; null for the first month.
+      - name: ebike_share
+        description: Share of trips on e-bikes.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: member_share
+        description: Share of trips by members.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: casual_share
+        description: Share of trips by casual riders.
+      - name: avg_duration_minutes
+        description: Mean trip duration, minutes.
+      - name: median_duration_minutes
+        description: Median trip duration, minutes.
+
+  - name: mart_trends__today_vs_usual
+    description: >
+      One row = one New York hour of today with snapshots. estimated_departures = sum
+      of falls in rentable bikes between consecutive snapshots of each station (a lower
+      bound: a rental and a return within one minute cancel out; truck pick-ups count).
+      usual_departures = mean network departures for that weekday and hour over the
+      history, which ends in October 2026.
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York time.
+        data_tests: [unique, not_null]
+      - name: hour_of_day
+        description: Hour of day.
+      - name: estimated_departures
+        description: Departures estimated from the live feed (lower bound).
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: usual_departures
+        description: Average departures for this weekday and hour in the history.
+      - name: ratio_to_usual
+        description: estimated_departures / usual_departures.
+      - name: snapshots_in_hour
+        description: Snapshots collected in the hour (60 for a complete hour).
+      - name: is_complete_hour
+        description: The hour has ended.
+      - name: history_last_date
+        description: Last date of the trip history used for the usual values.
+      - name: as_of_ny
+        description: Latest snapshot, New York time.

@@ -1,0 +1,188 @@
+version: 2
+
+models:
+  - name: mart_demand__station_weekday_hour
+    description: >
+      One row = one station, ISO weekday (1 = Monday) and hour of day. avg_departures =
+      departures in that weekday-hour / number of such weekdays since the station's
+      first trip (hours with no trip count as zero); avg_arrivals likewise;
+      avg_net_flow = avg_arrivals - avg_departures (positive: the station fills up).
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_key, iso_weekday, hour_of_day]}
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: station_name
+        description: Station name (from trips).
+      - name: latitude
+        description: Latitude (from trips).
+      - name: longitude
+        description: Longitude (from trips).
+      - name: iso_weekday
+        description: ISO weekday, 1 = Monday.
+      - name: hour_of_day
+        description: Hour of day, 0-23.
+      - name: days_observed
+        description: Dates of that weekday in the station's history.
+      - name: avg_departures
+        description: Average departures.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: avg_arrivals
+        description: Average arrivals.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: avg_net_flow
+        description: avg_arrivals - avg_departures.
+
+  - name: mart_demand__top_routes
+    description: >
+      One row = one start-end station pair among the var top_routes_limit busiest
+      over the history, round trips excluded.
+    columns:
+      - name: start_station_key
+        description: dim_station key of the start.
+        data_tests: [not_null]
+      - name: start_station_name
+        description: Start station name.
+      - name: start_latitude
+        description: Start latitude.
+      - name: start_longitude
+        description: Start longitude.
+      - name: end_station_key
+        description: dim_station key of the end.
+        data_tests: [not_null]
+      - name: end_station_name
+        description: End station name.
+      - name: end_latitude
+        description: End latitude.
+      - name: end_longitude
+        description: End longitude.
+      - name: trips
+        description: Valid trips on the route.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 1}}
+      - name: median_duration_minutes
+        description: Median trip duration on the route.
+      - name: member_share
+        description: Share of trips by members.
+      - name: ebike_share
+        description: Share of trips on e-bikes.
+      - name: route_rank
+        description: 1 = busiest route.
+        data_tests: [unique, not_null]
+
+  - name: mart_demand__weather_impact
+    description: >
+      One row = one hour of day and day type (weekday / weekend). Compares average
+      network departures in dry hours and in rainy hours of that same cell:
+      rainy_to_dry_ratio = avg_trips_rainy / avg_trips_dry.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [hour_of_day, day_type]}
+    columns:
+      - name: hour_of_day
+        description: Hour of day, 0-23.
+      - name: day_type
+        description: weekday or weekend.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [weekday, weekend]
+      - name: dry_hours
+        description: Dry hours in the history for this cell.
+      - name: rainy_hours
+        description: Rainy hours in the history for this cell.
+      - name: avg_trips_dry
+        description: Average network departures in dry hours.
+      - name: avg_trips_rainy
+        description: Average network departures in rainy hours.
+      - name: rainy_to_dry_ratio
+        description: avg_trips_rainy / avg_trips_dry.
+
+  - name: mart_demand__weather_impact_summary
+    description: >
+      One row = the network-wide rain effect. expected_trips_if_dry sums, over every
+      rainy hour, the dry-hour average of the same hour of day and day type;
+      rainy_to_dry_ratio = trips_in_rainy_hours / expected_trips_if_dry.
+    columns:
+      - name: rainy_hours
+        description: Rainy hours in the trip history.
+      - name: trips_in_rainy_hours
+        description: Trips started during rainy hours.
+      - name: expected_trips_if_dry
+        description: Trips expected in those hours had they been dry.
+      - name: rainy_to_dry_ratio
+        description: trips_in_rainy_hours / expected_trips_if_dry.
+      - name: rainy_hour_min_precip_mm
+        description: Threshold used for a rainy hour (var).
+      - name: dry_hour_max_precip_mm
+        description: Threshold used for a dry hour (var).
+
+  - name: mart_demand__station_profiles
+    description: >
+      One row = one station with departures in the history, classified commuter,
+      leisure, mixed or insufficient_data from weekday_peak_share, weekend_share and
+      casual_share (thresholds are vars, see the model SQL).
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: station_name
+        description: Station name (from trips).
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: departures
+        description: Valid departures in the history.
+      - name: weekday_peak_share
+        description: Share of departures on weekdays during var weekday_peak_hours.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: weekend_share
+        description: Share of departures on Saturday or Sunday.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: casual_share
+        description: Share of departures by casual riders.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: profile
+        description: commuter, leisure, mixed or insufficient_data.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [commuter, leisure, mixed, insufficient_data]
+
+  - name: mart_demand__network_weekday_hour
+    description: >
+      One row = one ISO weekday and hour of day for the whole network. avg_departures =
+      departures in that weekday-hour / number of such weekdays in the history.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [iso_weekday, hour_of_day]}
+    columns:
+      - name: iso_weekday
+        description: ISO weekday, 1 = Monday.
+      - name: hour_of_day
+        description: Hour of day, 0-23.
+      - name: days_observed
+        description: Dates of that weekday in the history.
+      - name: avg_departures
+        description: Average network departures.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}

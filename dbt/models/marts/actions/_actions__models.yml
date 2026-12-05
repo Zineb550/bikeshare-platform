@@ -1,0 +1,229 @@
+version: 2
+
+models:
+  - name: mart_actions__lost_trips_hourly
+    description: >
+      One row = one New York station and one New York hour of today (the date of the
+      latest snapshot). lost_rentals = expected departures (station, weekday, hour)
+      x empty_minutes / 60; blocked_returns = expected arrivals x full_minutes / 60;
+      revenue_at_risk_usd = lost_rentals x average fare. Expected values come from the
+      January to October 2026 history.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_key, hour_start_ny]}
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: station_name
+        description: Station name.
+      - name: hour_start_ny
+        description: Start of the hour, New York time.
+      - name: hour_of_day
+        description: Hour of day.
+      - name: observed_minutes
+        description: Minutes of the hour covered by snapshots.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 60}}
+      - name: empty_minutes
+        description: Minutes the station was empty in the hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 60}}
+      - name: full_minutes
+        description: Minutes the station was full in the hour.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 60}}
+      - name: expected_departures
+        description: Usual departures for this station, weekday and hour.
+      - name: expected_arrivals
+        description: Usual arrivals for this station, weekday and hour.
+      - name: has_history
+        description: False for stations with no trip history (new stations); their losses count as 0.
+      - name: lost_rentals
+        description: Estimated rentals lost while empty.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: blocked_returns
+        description: Estimated returns blocked while full.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: revenue_at_risk_usd
+        description: lost_rentals x average fare, USD.
+
+  - name: mart_actions__lost_trips_station_today
+    description: >
+      One row = one New York station with today's totals from
+      mart_actions__lost_trips_hourly. lost_trips = lost_rentals + blocked_returns;
+      lost_trips_rank = rank by lost_trips (1 = most costly).
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Station name.
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: empty_minutes
+        description: Minutes empty today.
+      - name: full_minutes
+        description: Minutes full today.
+      - name: lost_rentals
+        description: Estimated lost rentals today.
+      - name: blocked_returns
+        description: Estimated blocked returns today.
+      - name: lost_trips
+        description: lost_rentals + blocked_returns.
+      - name: revenue_at_risk_usd
+        description: Revenue at risk today, USD.
+      - name: has_history
+        description: Station has trip history to estimate demand.
+      - name: lost_trips_rank
+        description: Rank by lost_trips, 1 = most costly.
+
+  - name: mart_actions__revenue_at_risk_today
+    description: >
+      One row = today's network totals: lost rentals, blocked returns and revenue at
+      risk (= lost rentals x average fare), with every fare input and whether it came
+      from the GBFS pricing feed or from a var.
+    columns:
+      - name: date_ny
+        description: Today's New York date.
+      - name: first_hour_ny
+        description: First hour of today with snapshots.
+      - name: last_hour_ny
+        description: Last hour of today with snapshots.
+      - name: lost_rentals
+        description: Estimated lost rentals today.
+      - name: blocked_returns
+        description: Estimated blocked returns today.
+      - name: revenue_at_risk_usd
+        description: Revenue at risk today, USD (upper bound, see int_pricing__average_fare).
+      - name: stations_affected
+        description: Stations empty or full at some point today.
+      - name: average_fare_usd
+        description: Average fare used.
+      - name: ebike_fare_usd
+        description: Price of a median e-bike trip.
+      - name: ebike_unlock_usd
+        description: E-bike unlock price from GBFS.
+      - name: ebike_per_minute_usd
+        description: E-bike per-minute price.
+      - name: median_ebike_minutes
+        description: Median e-bike trip duration, minutes.
+      - name: classic_fare_usd
+        description: Classic fare (assumption, var classic_single_ride_fare_usd).
+      - name: ebike_trip_share
+        description: Share of trips on e-bikes in the history.
+      - name: ebike_price_from_feed
+        description: E-bike plan found in the GBFS pricing feed.
+      - name: per_minute_from_feed
+        description: Per-minute price read from the feed.
+
+  - name: mart_actions__rebalancing_moves
+    description: >
+      One row = one suggested truck move from a nearly full donor to a nearly empty
+      receiver, from the latest snapshot. Donor: fill_ratio >= var donor_min_fill_ratio;
+      receiver: fill_ratio <= var receiver_max_fill_ratio; each receiver is paired with
+      its nearest donor within var rebalancing_max_distance_m; bikes_to_move brings the
+      receiver to var rebalancing_target_fill_ratio without taking the donor below it.
+      priority_rank orders moves by the receiver's expected departures in the next hour.
+    columns:
+      - name: donor_station_key
+        description: dim_station key of the donor.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: donor_station_name
+        description: Donor station name.
+      - name: donor_latitude
+        description: Donor latitude.
+      - name: donor_longitude
+        description: Donor longitude.
+      - name: donor_fill_ratio
+        description: Donor fill ratio now.
+      - name: receiver_station_key
+        description: dim_station key of the receiver.
+        data_tests: [unique, not_null]
+      - name: receiver_station_name
+        description: Receiver station name.
+      - name: receiver_latitude
+        description: Receiver latitude.
+      - name: receiver_longitude
+        description: Receiver longitude.
+      - name: receiver_fill_ratio
+        description: Receiver fill ratio now.
+      - name: distance_m
+        description: Haversine distance donor-receiver, metres.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: "{{ var('rebalancing_max_distance_m') }}"}}
+      - name: bikes_to_move
+        description: Bikes to take from the donor to the receiver.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 1}}
+      - name: expected_departures_next_hour
+        description: Receiver's usual departures in the next hour (history).
+      - name: priority_rank
+        description: 1 = most urgent move.
+
+  - name: mart_actions__chronic_stations
+    description: >
+      One row = one New York station observed since collection started.
+      empty_share = time empty / observed active time; full_share = time full /
+      observed active time; problem_share = empty_share + full_share.
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Station name.
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: observed_since_utc
+        description: First snapshot of the station, UTC.
+      - name: observed_active_hours
+        description: Hours observed while not inactive.
+      - name: empty_hours
+        description: Hours observed empty.
+      - name: full_hours
+        description: Hours observed full.
+      - name: empty_share
+        description: Share of active time empty.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: full_share
+        description: Share of active time full.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: problem_share
+        description: Share of active time empty or full.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+
+  - name: mart_actions__lost_trips_network_hourly
+    description: "One row = one New York hour of today with the network totals of mart_actions__lost_trips_hourly."
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York time.
+        data_tests: [unique, not_null]
+      - name: lost_rentals
+        description: Estimated lost rentals in the hour.
+      - name: blocked_returns
+        description: Estimated blocked returns in the hour.
+      - name: revenue_at_risk_usd
+        description: Revenue at risk in the hour, USD.
+      - name: stations_empty_some_time
+        description: Stations empty at some point in the hour.
+      - name: stations_full_some_time
+        description: Stations full at some point in the hour.

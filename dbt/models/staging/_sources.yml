@@ -1,0 +1,65 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Raw layer written by the Python loaders. Values are kept as received from
+      each source; every row carries the file it came from (`source_file`) and
+      when it was loaded (`loaded_at`).
+    schema: raw
+    tables:
+      - name: gbfs_station_status
+        description: >
+          One row = one station in one collected station_status file
+          (GBFS 1.1, polled every 60 s by the collector).
+        loaded_at_field: loaded_at
+        columns:
+          - name: station_id
+            description: GBFS station identifier (UUID or legacy number).
+          - name: num_bikes_available
+            description: Bikes available to rent, classic and electric.
+          - name: num_ebikes_available
+            description: Electric bikes available to rent (included in num_bikes_available).
+          - name: num_bikes_disabled
+            description: Bikes docked but not rentable.
+          - name: num_docks_available
+            description: Empty working docks.
+          - name: num_docks_disabled
+            description: Docks out of order.
+          - name: is_installed
+            description: 1 if the station is physically installed.
+          - name: is_renting
+            description: 1 if the station allows rentals.
+          - name: is_returning
+            description: 1 if the station accepts returns.
+          - name: last_reported
+            description: Unix time the station last reported (placeholders around 1970 exist).
+          - name: feed_last_updated
+            description: Unix time the whole feed was generated; identifies the snapshot.
+          - name: fetched_at_utc
+            description: Time the collector fetched the file (from the file name), UTC.
+          - name: source_file
+            description: File path below data/raw/gbfs.
+          - name: loaded_at
+            description: Time the loader inserted the row.
+      - name: gbfs_station_information
+        description: One row = one station in one collected station_information file (every 30 min).
+        loaded_at_field: loaded_at
+      - name: gbfs_system_regions
+        description: One row = one region in one collected system_regions file (every 6 h).
+      - name: gbfs_system_pricing_plans
+        description: One row = one pricing plan in one collected system_pricing_plans file (daily).
+      - name: gbfs_loaded_files
+        description: One row = one GBFS raw file loaded into the warehouse (load manifest).
+      - name: trips
+        description: >
+          One row = one CSV line of the monthly Citi Bike trip files, all columns
+          as text. Months are replaced as a whole on reload.
+      - name: trip_loads
+        description: One row = one month loaded from the GCS bucket (load manifest, with CSV lines the parser rejected).
+      - name: weather_hourly
+        description: >
+          One row = one hour in one Open-Meteo response (archive or forecast).
+          `time_local` is New York local time as returned by the API.
+      - name: weather_loaded_files
+        description: One row = one weather raw file loaded into the warehouse (load manifest).

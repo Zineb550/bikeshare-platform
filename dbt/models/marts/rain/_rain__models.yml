@@ -1,0 +1,146 @@
+version: 2
+
+models:
+  - name: mart_rain__onset_uplift_station
+    description: >
+      One row = one station with its pre-rain uplift over all rain onsets of the
+      history (onset = rainy hour after a dry hour). uplift = sum of arrivals in the dry
+      hour before each onset / sum of the station's usual arrivals for those weekdays
+      and hours. is_uplift_reliable = expected_arrivals >= var
+      rain_uplift_min_expected_arrivals.
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Station name (from trips).
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: onsets_observed
+        description: Rain onsets after the station's first trip.
+      - name: actual_arrivals
+        description: Arrivals in pre-onset hours.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: expected_arrivals
+        description: Usual arrivals for the same weekdays and hours.
+      - name: uplift
+        description: actual_arrivals / expected_arrivals.
+      - name: is_uplift_reliable
+        description: Enough expected arrivals for the station's own uplift to be used.
+
+  - name: mart_rain__onset_events
+    description: >
+      One row = one rain onset in the trip history, with network arrivals in the dry
+      hour before it against the usual arrivals for that weekday and hour.
+      network_uplift = actual_arrivals / expected_arrivals.
+    columns:
+      - name: pre_onset_hour_ny
+        description: The dry hour before the onset, New York time.
+        data_tests: [unique, not_null]
+      - name: onset_hour_ny
+        description: First rainy hour, New York time.
+      - name: onset_precipitation_mm
+        description: Precipitation in the onset hour, mm.
+      - name: is_weekend
+        description: Pre-onset hour on Saturday or Sunday.
+      - name: actual_arrivals
+        description: Network arrivals in the pre-onset hour.
+      - name: expected_arrivals
+        description: Usual network arrivals for that weekday and hour.
+      - name: network_uplift
+        description: actual_arrivals / expected_arrivals.
+
+  - name: mart_rain__network_uplift
+    description: >
+      One row = one day type (all, weekday, weekend). network_uplift = sum of actual
+      arrivals in pre-onset hours / sum of usual arrivals; share_of_onsets_above_usual =
+      share of onsets whose own uplift is above 1. Answers whether a pre-rain rush exists.
+    columns:
+      - name: day_type
+        description: all, weekday or weekend.
+        data_tests: [unique, not_null]
+      - name: onsets
+        description: Rain onsets in the history.
+      - name: actual_arrivals
+        description: Network arrivals in pre-onset hours.
+      - name: expected_arrivals
+        description: Usual network arrivals for those hours.
+      - name: network_uplift
+        description: actual_arrivals / expected_arrivals.
+      - name: share_of_onsets_above_usual
+        description: Share of onsets with more arrivals than usual.
+
+  - name: mart_rain__forecast_outlook
+    description: >
+      One row = one New York hour from the current hour to var rain_alert_horizon_hours
+      ahead, with precipitation, weather class and the rain onset flag. Current hour =
+      hour of the latest GBFS snapshot.
+    columns:
+      - name: hour_start_ny
+        description: Start of the hour, New York time.
+        data_tests: [unique, not_null]
+      - name: precipitation_mm
+        description: Precipitation, mm.
+      - name: rain_mm
+        description: Rain, mm.
+      - name: snowfall_cm
+        description: Snowfall, cm.
+      - name: temperature_c
+        description: Temperature, degrees Celsius.
+      - name: weather_code
+        description: WMO weather code.
+      - name: weather_class
+        description: rainy, dry or light.
+      - name: is_rain_onset
+        description: Rainy hour after a dry hour.
+      - name: is_forecast
+        description: Value is a forecast.
+      - name: weather_source
+        description: archive or forecast.
+      - name: as_of_ny
+        description: Latest GBFS snapshot, New York time.
+
+  - name: mart_rain__alert_stations
+    description: >
+      One row = one station to free up before the next forecast rain onset; empty when
+      no onset is forecast within var rain_alert_horizon_hours. Listed when fill_ratio
+      >= var rain_alert_min_fill_ratio and uplift_used > 1. expected_extra_arrivals =
+      expected_arrivals x (uplift_used - 1); docks_to_free = max(0, ceil(expected_arrivals
+      x uplift_used - free docks now)).
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Station name.
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: fill_ratio
+        description: Fill ratio now.
+      - name: num_bikes_available
+        description: Rentable bikes now.
+      - name: num_docks_available
+        description: Free docks now.
+      - name: onset_hour_ny
+        description: Forecast first rainy hour, New York time.
+      - name: pre_onset_hour_ny
+        description: The hour before the onset (expected rush), New York time.
+      - name: uplift_used
+        description: Station uplift if reliable, else network uplift.
+      - name: uplift_source
+        description: station or network.
+      - name: expected_arrivals
+        description: Usual arrivals in the pre-onset hour.
+      - name: as_of_ny
+        description: Latest GBFS snapshot, New York time.
+      - name: expected_extra_arrivals
+        description: Arrivals above usual expected before the rain.
+      - name: docks_to_free
+        description: Bikes to remove so the expected arrivals find a dock.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}

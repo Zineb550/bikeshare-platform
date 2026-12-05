@@ -1,0 +1,123 @@
+version: 2
+
+models:
+  - name: mart_live__station_current
+    description: >
+      One row = one New York station at the latest snapshot, with its state and time
+      in that state. minutes_in_state = latest snapshot - first snapshot of the current
+      uninterrupted state. is_duration_lower_bound = the state already held at the
+      station's first collected snapshot, so the real duration is at least that long.
+      fill_ratio = rentable bikes / (rentable bikes + free docks).
+    data_tests:
+      - not_empty
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: short_name
+        description: Public station number.
+      - name: station_name
+        description: Station name.
+      - name: latitude
+        description: Latitude.
+      - name: longitude
+        description: Longitude.
+      - name: capacity
+        description: Docks (GBFS capacity).
+      - name: station_state
+        description: inactive, empty, full or ok.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [inactive, empty, full, ok]
+      - name: num_bikes_available
+        description: Rentable bikes.
+      - name: num_ebikes_available
+        description: Rentable e-bikes.
+      - name: num_classic_bikes_available
+        description: Rentable classic bikes.
+      - name: num_bikes_disabled
+        description: Disabled bikes.
+      - name: num_docks_available
+        description: Free docks.
+      - name: num_docks_disabled
+        description: Disabled docks.
+      - name: fill_ratio
+        description: Rentable bikes / (rentable bikes + free docks); null when both are 0.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: state_since_utc
+        description: First snapshot of the current state, UTC.
+      - name: state_since_ny
+        description: First snapshot of the current state, New York time.
+      - name: minutes_in_state
+        description: Minutes in the current state up to the latest snapshot.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: is_duration_lower_bound
+        description: True when the state started before collection began ("at least").
+      - name: last_reported_at_utc
+        description: Last station report, UTC.
+      - name: minutes_since_last_report
+        description: Minutes between the last report and the snapshot.
+      - name: is_report_stale
+        description: Last report older than var stale_last_reported_minutes, or missing.
+      - name: as_of_utc
+        description: Time of the latest snapshot, UTC.
+      - name: as_of_ny
+        description: Time of the latest snapshot, New York time.
+
+  - name: mart_live__network_status
+    description: >
+      One row = the whole network at the latest snapshot. share_out_of_service =
+      (empty_stations + full_stations) / active_stations, where active means not
+      inactive. bikes_docked = rentable + disabled bikes; ebike_share_of_available =
+      rentable e-bikes / rentable bikes.
+    data_tests:
+      - not_empty
+    columns:
+      - name: as_of_utc
+        description: Snapshot time, UTC.
+        data_tests: [unique, not_null]
+      - name: as_of_ny
+        description: Snapshot time, New York time.
+      - name: stations_reporting
+        description: New York stations in the snapshot.
+      - name: active_stations
+        description: Stations installed and renting or returning, with a usable bike or dock.
+      - name: empty_stations
+        description: Renting stations with no bike available.
+      - name: full_stations
+        description: Returning stations with no free dock.
+      - name: inactive_stations
+        description: Stations out of service for other reasons.
+      - name: share_out_of_service
+        description: (empty + full) / active stations.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: bikes_available
+        description: Rentable bikes.
+      - name: ebikes_available
+        description: Rentable e-bikes.
+      - name: classic_bikes_available
+        description: Rentable classic bikes.
+      - name: bikes_docked
+        description: Rentable + disabled bikes at stations.
+      - name: ebike_share_of_available
+        description: Rentable e-bikes / rentable bikes.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: bikes_disabled
+        description: Disabled bikes at stations.
+      - name: docks_available
+        description: Free docks.
+      - name: docks_disabled
+        description: Docks out of order.
+      - name: stations_report_stale
+        description: Stations whose last report is stale.

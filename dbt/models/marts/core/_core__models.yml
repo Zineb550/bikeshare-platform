@@ -1,0 +1,197 @@
+version: 2
+
+models:
+  - name: dim_station
+    description: >
+      One row = one New York station. station_origin = gbfs for stations seen in the
+      live feed since collection started (key = GBFS station_id); trips_only for
+      station numbers in the trip history that match no GBFS station (key =
+      'trip:<number>'). This is the table that links the three sources: GBFS
+      snapshots by station_id, trips through int_trips__station_match
+      (trip station number = GBFS short_name, then name, then position).
+    data_tests:
+      - not_empty
+    columns:
+      - name: station_key
+        description: Station key used by every fact and mart.
+        data_tests: [unique, not_null]
+      - name: gbfs_station_id
+        description: GBFS station_id; null for trips_only stations.
+      - name: short_name
+        description: Public station number (GBFS short_name, or the trip number for trips_only stations).
+      - name: station_name
+        description: Station name.
+      - name: latitude
+        description: Latitude.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 40.4, max_value: 41.0}}
+      - name: longitude
+        description: Longitude.
+        data_tests:
+          - accepted_range: {arguments: {min_value: -74.3, max_value: -73.6}}
+      - name: capacity
+        description: Number of docks (GBFS); null for trips_only stations.
+      - name: region_name
+        description: GBFS region name.
+      - name: station_origin
+        description: gbfs or trips_only.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [gbfs, trips_only]
+      - name: trip_station_ids
+        description: Trip station numbers linked to this station, comma separated.
+      - name: first_snapshot_at_utc
+        description: First collected status snapshot of the station, UTC.
+      - name: last_snapshot_at_utc
+        description: Latest collected status snapshot of the station, UTC.
+
+  - name: fct_station_status
+    description: >
+      One row = one New York station in one station_status snapshot (about one per
+      minute). Adds represented_seconds (time until the next snapshot, capped at
+      var snapshot_max_interval_seconds; 0 for the latest), state_run_number (gaps
+      and islands: increases each time the state changes) and bikes_dropped (fall in
+      rentable bikes since the previous snapshot, used to estimate departures).
+      Times: *_utc in UTC, *_ny in New York local time.
+    data_tests:
+      - not_empty
+      - unique_combination:
+          arguments: {columns: [station_key, snapshot_at_utc]}
+    columns:
+      - name: station_key
+        description: dim_station key (GBFS station_id).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: snapshot_at_utc
+        description: Snapshot time (feed last_updated), UTC.
+        data_tests: [not_null]
+      - name: snapshot_at_ny
+        description: Snapshot time, New York local time.
+      - name: snapshot_hour_ny
+        description: Start of the New York hour containing the snapshot.
+      - name: last_reported_at_utc
+        description: When the station last reported, UTC; null for placeholder values.
+      - name: num_bikes_available
+        description: Rentable bikes.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_ebikes_available
+        description: Rentable e-bikes.
+      - name: num_classic_bikes_available
+        description: Rentable classic bikes.
+      - name: num_bikes_disabled
+        description: Docked bikes that cannot be rented.
+      - name: num_docks_available
+        description: Free docks.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: num_docks_disabled
+        description: Docks out of order.
+      - name: is_installed
+        description: Station installed.
+      - name: is_renting
+        description: Station allows rentals.
+      - name: is_returning
+        description: Station accepts returns.
+      - name: station_state
+        description: inactive, empty, full or ok (definition in stg_gbfs__station_status).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inactive, empty, full, ok]
+      - name: represented_seconds
+        description: Seconds this snapshot stands for.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0, max_value: "{{ var('snapshot_max_interval_seconds') }}"}}
+      - name: is_first_snapshot
+        description: First collected snapshot of the station (its state may have started earlier).
+      - name: state_run_number
+        description: Number of the uninterrupted run of identical states this snapshot belongs to.
+      - name: bikes_dropped
+        description: Fall in rentable bikes since the previous snapshot; 0 if it rose or after a collection gap.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+
+  - name: fct_trips
+    description: >
+      One row = one valid Citi Bike trip (January to October 2026), New York only.
+      Rejected rows are counted in mart_quality__trip_rejections. Times are New
+      York local time, as published. start/end_station_key link to dim_station.
+    data_tests:
+      - not_empty
+    columns:
+      - name: ride_id
+        description: Trip identifier.
+        data_tests: [unique, not_null]
+      - name: rideable_type
+        description: classic_bike or electric_bike.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [classic_bike, electric_bike]
+      - name: member_casual
+        description: member or casual.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [member, casual]
+      - name: started_at_ny
+        description: Trip start, New York local time.
+        data_tests: [not_null]
+      - name: ended_at_ny
+        description: Trip end, New York local time.
+        data_tests: [not_null]
+      - name: start_date_ny
+        description: New York date of the start.
+      - name: start_hour_ny
+        description: Start of the New York hour of the start.
+      - name: start_hour_of_day
+        description: Hour of day of the start, 0-23.
+      - name: start_iso_weekday
+        description: ISO weekday of the start, 1 = Monday.
+      - name: is_weekend
+        description: Trip started on Saturday or Sunday.
+      - name: start_month
+        description: Month of the start, YYYY-MM.
+      - name: duration_seconds
+        description: Duration in seconds.
+        data_tests:
+          - accepted_range:
+              arguments:
+                min_value: "{{ var('min_trip_seconds') }}"
+                max_value: "{{ var('max_trip_hours') * 3600 }}"
+      - name: duration_minutes
+        description: Duration in minutes.
+      - name: start_station_id
+        description: Start station number as published.
+      - name: end_station_id
+        description: End station number as published.
+      - name: start_station_key
+        description: dim_station key of the start station.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: end_station_key
+        description: dim_station key of the end station.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: is_round_trip
+        description: Start and end station are the same.
+      - name: source_month
+        description: Month file the trip comes from.

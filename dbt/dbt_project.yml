@@ -1,0 +1,69 @@
+name: bikeshare
+version: "1.0.0"
+config-version: 2
+profile: bikeshare
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target"]
+
+# Thresholds used by the KPIs. Every one is documented in docs/kpis.md and
+# shown next to the numbers in the dashboard. Override at run time with
+# --vars '{"name": value}'.
+vars:
+  # --- scope: which GBFS stations are New York City ---
+  nyc_region_names: ["NYC District", "Bronx"]      # system_regions names kept
+  non_nyc_short_name_prefixes: ["JC", "HB"]        # Jersey City / Hoboken ids, used when region_id is missing
+  # --- GBFS snapshots ---
+  min_valid_epoch: 1577836800                      # last_reported before 2020-01-01 is a placeholder, set to null
+  snapshot_max_interval_seconds: 180               # a snapshot represents at most this long; longer = collection gap
+  collection_gap_minutes: 3                        # gap between snapshots reported as a collection gap
+  stale_last_reported_minutes: 60                  # station counted as stale if it has not reported for this long
+  gbfs_max_staleness_minutes: 15                   # freshness test: latest snapshot must be younger than this
+  # --- trips cleaning ---
+  min_trip_seconds: 60                             # shorter trips are false starts (Citi Bike's own rule)
+  max_trip_hours: 24                               # longer trips are lost or stolen bikes
+  station_match_max_distance_m: 150                # coordinate fallback for trip stations not matched by id or name
+  # --- weather ---
+  rainy_hour_min_precip_mm: 0.5                    # hour counted as rainy at or above this precipitation
+  dry_hour_max_precip_mm: 0.0                      # hour counted as dry at or below this precipitation
+  # --- rain alert ---
+  rain_alert_horizon_hours: 12
+  rain_alert_min_fill_ratio: 0.8
+  rain_uplift_min_expected_arrivals: 5             # below this a station's own uplift is too noisy: network uplift used
+  # --- rebalancing ---
+  donor_min_fill_ratio: 0.85
+  receiver_max_fill_ratio: 0.15
+  rebalancing_target_fill_ratio: 0.5
+  rebalancing_max_distance_m: 1500
+  # --- revenue ---
+  classic_single_ride_fare_usd: 4.99               # not published in the GBFS pricing feed: assumption
+  ebike_per_minute_fallback_usd: 0.41              # used only if the pricing feed description cannot be parsed
+  # --- station profiles ---
+  # Thresholds are the quartiles of the January-October 2026 history (stations with
+  # at least profile_min_departures): commuter = top quartile of weekday peak share and
+  # bottom quartile of casual share; leisure = top quartile of weekend or casual share.
+  weekday_peak_hours: [7, 8, 9, 16, 17, 18]
+  commuter_min_weekday_peak_share: 0.34
+  commuter_max_casual_share: 0.16
+  leisure_min_weekend_share: 0.29
+  leisure_min_casual_share: 0.24
+  profile_min_departures: 200                      # stations with fewer departures are not profiled
+  # --- routes ---
+  top_routes_limit: 500
+
+models:
+  bikeshare:
+    +materialized: table
+    staging:
+      +schema: staging
+    intermediate:
+      +schema: intermediate
+    marts:
+      +schema: marts
+
+tests:
+  bikeshare:
+    +severity: error

@@ -1,0 +1,109 @@
+version: 2
+
+models:
+  - name: mart_quality__freshness
+    description: >
+      One row = one source (GBFS status, GBFS information, weather forecast, weather
+      archive, trip history) with its newest data time and age at build time. is_late
+      = age above max_expected_age_minutes (no threshold for the monthly trip batch).
+    columns:
+      - name: source
+        description: Source name.
+        data_tests: [unique, not_null]
+      - name: latest_data_at_utc
+        description: Newest data time, UTC.
+      - name: latest_data_at_ny
+        description: Newest data time, New York time.
+      - name: age_minutes
+        description: Minutes between the newest data and the build.
+      - name: max_expected_age_minutes
+        description: Age above which the source is late.
+      - name: is_late
+        description: Source is older than expected.
+      - name: measured_on
+        description: Which timestamp the freshness is measured on.
+      - name: checked_at_utc
+        description: Build time, UTC.
+
+  - name: mart_quality__collection_gaps
+    description: >
+      One row = one interruption of station_status collection: consecutive snapshots
+      more than var collection_gap_minutes apart.
+    columns:
+      - name: gap_start_utc
+        description: Last snapshot before the gap, UTC.
+        data_tests: [unique, not_null]
+      - name: gap_end_utc
+        description: First snapshot after the gap, UTC.
+      - name: gap_start_ny
+        description: Gap start, New York time.
+      - name: gap_end_ny
+        description: Gap end, New York time.
+      - name: gap_minutes
+        description: Gap length in minutes.
+
+  - name: mart_quality__station_match
+    description: >
+      One row = one station matching method (short_name, name, nearest_coordinates,
+      unmatched) with the trip station numbers and trip ends it covers.
+      share_of_trip_ends is the trip-weighted match rate.
+    columns:
+      - name: match_method
+        description: How trip numbers were linked to GBFS.
+        data_tests: [unique, not_null]
+      - name: trip_stations
+        description: Trip station numbers matched this way.
+      - name: trip_ends
+        description: Trip starts plus ends at those numbers.
+      - name: share_of_stations
+        description: Share of trip station numbers.
+      - name: share_of_trip_ends
+        description: Share of trip starts plus ends.
+      - name: median_distance_m
+        description: Median distance between trip and GBFS positions, metres.
+      - name: max_distance_m
+        description: Largest such distance, metres.
+
+  - name: mart_quality__trip_rejections
+    description: >
+      One row = one outcome of trip validation (valid or a reject reason), plus
+      csv_parse_error for lines the CSV reader could not read.
+      share_of_rows = trip_rows / all rows.
+    columns:
+      - name: outcome
+        description: valid, a reject reason, or csv_parse_error.
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [valid, bad_timestamp, outside_history, invalid_value, duplicate, no_station, outside_nyc, impossible_duration, csv_parse_error]
+      - name: trip_rows
+        description: Rows with this outcome.
+        data_tests:
+          - accepted_range: {arguments: {min_value: 0}}
+      - name: share_of_rows
+        description: Share of all trip rows.
+
+  - name: mart_quality__stale_stations
+    description: >
+      One row = one station in the latest snapshot whose last report is older than
+      var stale_last_reported_minutes or missing.
+    columns:
+      - name: station_key
+        description: dim_station key.
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Station name.
+      - name: station_state
+        description: State in the latest snapshot.
+      - name: last_reported_at_utc
+        description: Last report, UTC.
+      - name: last_reported_at_ny
+        description: Last report, New York time.
+      - name: minutes_since_last_report
+        description: Minutes between the last report and the snapshot.
+      - name: as_of_utc
+        description: Latest snapshot, UTC.
+      - name: as_of_ny
+        description: Latest snapshot, New York time.
