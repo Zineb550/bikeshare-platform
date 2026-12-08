@@ -1,4 +1,5 @@
 """Weather loader: request parameters and idempotent loading of saved responses."""
+
 from datetime import datetime, timezone
 
 import duckdb
@@ -8,11 +9,15 @@ from loaders import weather_loader
 
 def test_request_uses_new_york_dates_and_time_zone(settings):
     # 02:00 UTC on 6 December is still 5 December in New York.
-    params = weather_loader.request_params(settings, "archive", datetime(2026, 12, 6, 2, 0, tzinfo=timezone.utc))
+    params = weather_loader.request_params(
+        settings, "archive", datetime(2026, 12, 6, 2, 0, tzinfo=timezone.utc)
+    )
     assert params["timezone"] == "America/New_York"
     assert params["end_date"] == "2026-12-05"
     assert params["start_date"] == settings.weather_history_start
-    forecast = weather_loader.request_params(settings, "forecast", datetime(2026, 12, 6, 2, 0, tzinfo=timezone.utc))
+    forecast = weather_loader.request_params(
+        settings, "forecast", datetime(2026, 12, 6, 2, 0, tzinfo=timezone.utc)
+    )
     assert forecast["past_days"] == weather_loader.FORECAST_PAST_DAYS
     for variable in ("temperature_2m", "precipitation", "rain", "snowfall", "wind_speed_10m", "weather_code"):
         assert variable in params["hourly"]

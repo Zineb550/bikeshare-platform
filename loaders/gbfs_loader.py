@@ -16,6 +16,7 @@ removed in dbt staging on `station_id + last_updated`.
 
 Usage: python -m loaders.gbfs_loader
 """
+
 from __future__ import annotations
 
 import logging
@@ -126,7 +127,9 @@ def find_new_files(con: duckdb.DuckDBPyConnection, root: Path, feed: str) -> lis
     """
     loaded = {
         row[0]
-        for row in con.execute("SELECT source_file FROM raw.gbfs_loaded_files WHERE feed = ?", [feed]).fetchall()
+        for row in con.execute(
+            "SELECT source_file FROM raw.gbfs_loaded_files WHERE feed = ?", [feed]
+        ).fetchall()
     }
     candidates = sorted((root / feed).glob("dt=*/*.json.gz"))
     return [p for p in candidates if not p.name.startswith(".") and relative_name(p, root) not in loaded]

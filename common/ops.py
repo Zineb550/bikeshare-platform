@@ -9,6 +9,7 @@ database errors, logs them, and retries the connection at most once per
 `RECONNECT_SECONDS`. Losing an ops record is acceptable; losing raw data or
 crashing a job because monitoring is down is not.
 """
+
 from __future__ import annotations
 
 import logging
@@ -125,7 +126,17 @@ class OpsStore:
         self._execute(
             "INSERT INTO ops.collector_fetches (feed, fetched_at, status, latency_ms, bytes_received, stations,"
             " feed_last_updated, saved_file, error) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (feed, fetched_at, status, latency_ms, bytes_received, stations, feed_last_updated, saved_file, error),
+            (
+                feed,
+                fetched_at,
+                status,
+                latency_ms,
+                bytes_received,
+                stations,
+                feed_last_updated,
+                saved_file,
+                error,
+            ),
         )
 
     def record_dbt_results(self, run_id: int | None, invocation: str, results: list[dict]) -> None:
@@ -212,4 +223,6 @@ def track_run(ops: OpsStore, job: str) -> Iterator[RunContext]:
         log.error("job failed job=%s error=%s", job, exc)
         raise
     ops.finish_run(ctx.run_id, job, started_at, "success", ctx.rows, None)
-    log.info("job finished job=%s rows=%s seconds=%.1f", job, ctx.rows, (utc_now() - started_at).total_seconds())
+    log.info(
+        "job finished job=%s rows=%s seconds=%.1f", job, ctx.rows, (utc_now() - started_at).total_seconds()
+    )

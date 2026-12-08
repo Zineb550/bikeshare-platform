@@ -538,7 +538,9 @@ docker-compose.yml, Dockerfile, Makefile, .env.example, requirements.txt
 
 `make` targets (Linux, macOS, or Windows with make installed) wrap the commands
 above: `make up`, `make down`, `make logs`, `make test`, `make dbt-build`,
-`make dbt-docs`.
+`make dbt-docs`. Python code uses Ruff for consistent formatting and basic
+linting. Install it with `python -m pip install ruff`, then run `make format`
+to format or `make lint` to check the code.
 
 ## Known limitations
 

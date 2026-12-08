@@ -3,6 +3,7 @@
 tests/fixtures holds a small extract of real data (see tests/fixtures/README.md);
 no test uses generated or mocked datasets.
 """
+
 from __future__ import annotations
 
 import shutil

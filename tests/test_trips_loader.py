@@ -1,4 +1,5 @@
 """Trips loader: month detection, streaming extraction, idempotent monthly loads."""
+
 import dataclasses
 import zipfile
 
@@ -15,9 +16,9 @@ from loaders.trips_loader import RemoteZip, extract_csv_parts, list_local_zips, 
         ("202601-citibike-tripdata.zip", "2026-01"),
         ("202610-citibike-tripdata.zip", "2026-10"),
         ("folder/202605-citibike-tripdata.zip", "2026-05"),
-        ("202613-citibike-tripdata.zip", None),       # no 13th month
+        ("202613-citibike-tripdata.zip", None),  # no 13th month
         ("JC-202601-citibike-tripdata.csv.zip", None),  # Jersey City file layout is not a monthly NYC zip
-        ("2013-citibike-tripdata.zip", None),          # yearly archive
+        ("2013-citibike-tripdata.zip", None),  # yearly archive
         ("readme.txt", None),
     ],
 )
@@ -69,9 +70,11 @@ def test_raw_columns_stay_text(settings, trip_zips):
     trips_loader.run(settings, source_dir=trip_zips)
     con = duckdb.connect(str(settings.warehouse_path), read_only=True)
     try:
-        types = dict(con.execute(
-            "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'trips'"
-        ).fetchall())
+        types = dict(
+            con.execute(
+                "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'trips'"
+            ).fetchall()
+        )
     finally:
         con.close()
     assert all(types[c] == "VARCHAR" for c in trips_loader.TRIP_COLUMNS)
@@ -82,7 +85,9 @@ def test_changed_header_fails_loudly(settings, trip_zips, tmp_path):
     parts = extract_csv_parts(zip_path, tmp_path / "parts")
     broken = tmp_path / "broken.csv"
     lines = parts[0].read_text(encoding="utf-8").splitlines()
-    broken.write_text("\n".join([lines[0].replace("start_station_id", "start_id")] + lines[1:3]), encoding="utf-8")
+    broken.write_text(
+        "\n".join([lines[0].replace("start_station_id", "start_id")] + lines[1:3]), encoding="utf-8"
+    )
     con = duckdb.connect(str(tmp_path / "w.duckdb"))
     trips_loader.ensure_raw_tables(con)
     with pytest.raises(ValueError, match="missing columns"):

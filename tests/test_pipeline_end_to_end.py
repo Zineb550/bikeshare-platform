@@ -4,6 +4,7 @@ serving publish, and every dashboard page rendering without error.
 Slow (about a minute): it runs the real dbt project. The GBFS freshness test is
 relaxed through its dbt var because the fixture snapshots are frozen in time.
 """
+
 from pathlib import Path
 
 import duckdb

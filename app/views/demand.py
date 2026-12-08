@@ -1,11 +1,11 @@
 """Demand: weekday x hour patterns, net flow, routes, weather impact, station profiles."""
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import pydeck as pdk
-import streamlit as st
-
 import serving
+import streamlit as st
 import ui
 
 st.title("Demand patterns")
@@ -15,7 +15,9 @@ months = serving.table("mart_trends__monthly_usage", order_by="month")
 if months is None or months.empty:
     ui.not_loaded("The trip history")
     st.stop()
-st.caption(f"History covers {months['month'].iloc[0]} to {months['month'].iloc[-1]}, {ui.fmt_int(months['trips'].sum())} valid trips.")
+st.caption(
+    f"History covers {months['month'].iloc[0]} to {months['month'].iloc[-1]}, {ui.fmt_int(months['trips'].sum())} valid trips."
+)
 params = ui.parameters()
 
 # --- weekday x hour heatmap -------------------------------------------------
@@ -26,7 +28,10 @@ stations = serving.query(
 options = ["Whole network"] + ([] if stations is None else stations["station_name"].tolist())
 choice = st.selectbox("Station", options, key="demand_station")
 measure = st.radio(
-    "Measure", ["Departures", "Arrivals", "Net flow (arrivals - departures)"], horizontal=True, key="demand_measure"
+    "Measure",
+    ["Departures", "Arrivals", "Net flow (arrivals - departures)"],
+    horizontal=True,
+    key="demand_measure",
 )
 if choice == "Whole network":
     grid = serving.table("mart_demand__network_weekday_hour")
@@ -75,8 +80,17 @@ if flow is not None and not flow.empty:
     flow["net"] = flow["avg_net_flow"].round(2)
     st.pydeck_chart(
         pdk.Deck(
-            layers=[pdk.Layer("ScatterplotLayer", data=flow, get_position="[longitude, latitude]",
-                              get_fill_color="color", get_radius="radius", opacity=0.6, pickable=True)],
+            layers=[
+                pdk.Layer(
+                    "ScatterplotLayer",
+                    data=flow,
+                    get_position="[longitude, latitude]",
+                    get_fill_color="color",
+                    get_radius="radius",
+                    opacity=0.6,
+                    pickable=True,
+                )
+            ],
             initial_view_state=pdk.ViewState(latitude=40.73, longitude=-73.96, zoom=11),
             tooltip={"text": "{station_name}\nnet flow {net} bikes per hour"},
         ),
@@ -110,9 +124,18 @@ else:
     )
     right.pydeck_chart(
         pdk.Deck(
-            layers=[pdk.Layer("ArcLayer", data=routes, get_source_position="[start_longitude, start_latitude]",
-                              get_target_position="[end_longitude, end_latitude]", get_source_color=ui.BLUE,
-                              get_target_color=ui.ORANGE, get_width=3, pickable=True)],
+            layers=[
+                pdk.Layer(
+                    "ArcLayer",
+                    data=routes,
+                    get_source_position="[start_longitude, start_latitude]",
+                    get_target_position="[end_longitude, end_latitude]",
+                    get_source_color=ui.BLUE,
+                    get_target_color=ui.ORANGE,
+                    get_width=3,
+                    pickable=True,
+                )
+            ],
             initial_view_state=pdk.ViewState(latitude=40.75, longitude=-73.98, zoom=11.5),
             tooltip={"text": "{start_station_name} to {end_station_name}: {trips} trips"},
         ),
@@ -133,7 +156,7 @@ else:
         "Trips in rainy hours compared with dry hours at the same hour and day type",
         ui.fmt_pct(s["rainy_to_dry_ratio"]),
         help="Trips during rainy hours / trips expected had those hours been dry "
-             "(dry-hour average of the same hour of day and weekday/weekend).",
+        "(dry-hour average of the same hour of day and weekday/weekend).",
     )
     st.caption(
         f"Rainy hour: precipitation at least {s['rainy_hour_min_precip_mm']} mm. Dry hour: precipitation "
@@ -144,13 +167,30 @@ else:
     for col, day_type in zip(cols, ["weekday", "weekend"]):
         part = impact[impact["day_type"] == day_type]
         fig = go.Figure()
-        fig.add_scatter(x=part["hour_of_day"], y=part["avg_trips_dry"], name="Dry hours", mode="lines",
-                        line=dict(color="rgb(37,125,224)", width=2))
-        fig.add_scatter(x=part["hour_of_day"], y=part["avg_trips_rainy"], name="Rainy hours", mode="lines+markers",
-                        line=dict(color="rgb(244,114,48)", width=2), marker=dict(size=8))
-        fig.update_layout(title=f"Average trips per hour, {day_type}s", height=320, margin=dict(t=40, b=10),
-                          xaxis_title="Hour of day (New York)", yaxis_title="Trips per hour",
-                          legend=dict(orientation="h", y=1.12), hovermode="x unified")
+        fig.add_scatter(
+            x=part["hour_of_day"],
+            y=part["avg_trips_dry"],
+            name="Dry hours",
+            mode="lines",
+            line=dict(color="rgb(37,125,224)", width=2),
+        )
+        fig.add_scatter(
+            x=part["hour_of_day"],
+            y=part["avg_trips_rainy"],
+            name="Rainy hours",
+            mode="lines+markers",
+            line=dict(color="rgb(244,114,48)", width=2),
+            marker=dict(size=8),
+        )
+        fig.update_layout(
+            title=f"Average trips per hour, {day_type}s",
+            height=320,
+            margin=dict(t=40, b=10),
+            xaxis_title="Hour of day (New York)",
+            yaxis_title="Trips per hour",
+            legend=dict(orientation="h", y=1.12),
+            hovermode="x unified",
+        )
         col.plotly_chart(fig, width="stretch")
     with st.expander("Table view"):
         st.dataframe(impact, hide_index=True, width="stretch")
@@ -178,12 +218,23 @@ else:
         shown[c + "_pct"] = shown[c].map(ui.fmt_pct)
     st.pydeck_chart(
         pdk.Deck(
-            layers=[pdk.Layer("ScatterplotLayer", data=shown, get_position="[longitude, latitude]",
-                              get_fill_color="color", get_radius=45, radius_min_pixels=2, radius_max_pixels=8,
-                              pickable=True)],
+            layers=[
+                pdk.Layer(
+                    "ScatterplotLayer",
+                    data=shown,
+                    get_position="[longitude, latitude]",
+                    get_fill_color="color",
+                    get_radius=45,
+                    radius_min_pixels=2,
+                    radius_max_pixels=8,
+                    pickable=True,
+                )
+            ],
             initial_view_state=pdk.ViewState(latitude=40.73, longitude=-73.95, zoom=10.8),
-            tooltip={"text": "{station_name}: {profile}\nweekday peak {weekday_peak_share_pct}, "
-                             "weekend {weekend_share_pct}, casual {casual_share_pct}"},
+            tooltip={
+                "text": "{station_name}: {profile}\nweekday peak {weekday_peak_share_pct}, "
+                "weekend {weekend_share_pct}, casual {casual_share_pct}"
+            },
         ),
         height=480,
     )

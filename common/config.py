@@ -6,6 +6,7 @@ Windows laptop, on Linux, and inside the Docker containers (where the repo
 is mounted at /app). Values come from the process environment, which is
 filled from `.env` when it exists.
 """
+
 from __future__ import annotations
 
 import os

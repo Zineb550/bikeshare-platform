@@ -5,6 +5,7 @@ swap in a new version at any time. If the file is being replaced at that
 instant the open is retried. A missing file or table means the pipeline has
 not published that mart yet; callers get None and show that state.
 """
+
 from __future__ import annotations
 
 import logging
